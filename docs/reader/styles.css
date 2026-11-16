@@ -274,6 +274,15 @@ button:disabled:active {
   background: transparent;
 }
 
+/* All books | This book: under the alignment buttons, same segmented look. */
+.stylesControls > .ownStyle {
+  margin-top: 12px;
+}
+
+.ownStyle > button {
+  font-size: 14px;
+}
+
 /* See-through: the page shows inside the frame, paper all around it. */
 .stylesPreview {
   flex: 1;
@@ -482,19 +491,43 @@ button:disabled:active {
 
 /* --- Search: the book's, in Contents, and the library's ----------------------- */
 
+/* The search field, and beside it a square button: book info in Contents, the orders in the library. */
+.searchTools {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: var(--gap);
+}
+
+.toolButton {
+  width: 46px;
+  min-height: 46px;
+  flex: none;
+  padding: 0;
+}
+
 /* A field in a heavy frame, with a button to clear it once there is something to clear. */
 .searchRow {
   display: flex;
-  flex: none;
-  margin-top: var(--gap);
+  flex: 1;
+  min-width: 0;
   border: var(--line) solid var(--ink);
+}
+
+.searchRow .searchIcon {
+  width: 22px;
+  height: 22px;
+  align-self: center;
+  margin-inline-start: 10px;
 }
 
 .searchRow input {
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 12px 0 8px;
   border: 0;
   border-radius: 0;
   background: var(--paper);
@@ -575,6 +608,106 @@ button:disabled:active {
 }
 
 /* --- Library ----------------------------------------------------------------- */
+
+/* The orders, stacked and sharing borders; the chosen one is inverted and carries the arrow. */
+.sortList {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-top: 8px;
+}
+
+.sortList button {
+  justify-content: space-between;
+  text-align: start;
+  padding: 0 14px;
+}
+
+.sortList button + button {
+  margin-top: calc(-1 * var(--line));
+}
+
+/* --- Book info --------------------------------------------------------------- */
+
+.infoBack {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-top: var(--gap);
+}
+
+.infoBack h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.infoHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 0 8px;
+}
+
+.infoCover {
+  width: 96px;
+  flex: none;
+}
+
+.infoTitle {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.infoByline {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+
+.infoDescription {
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.infoDescription.clamped {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+}
+
+.infoMore {
+  align-self: flex-start;
+}
+
+.infoGroup {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ink);
+}
+
+.infoGroup h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+/* Labels at the start, values beside them; long values wrap rather than run off. */
+.infoGroup dl {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px 12px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.infoGroup dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
 .library {
   list-style: none;
@@ -1135,4 +1268,9 @@ button:disabled:active {
 
 .noteText {
   font-size: 18px;
+}
+
+#infoContent {
+  display: flex;
+  flex-direction: column;
 }

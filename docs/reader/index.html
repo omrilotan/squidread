@@ -46,6 +46,13 @@
     <symbol id="icon-align-justified" viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></symbol>
     <symbol id="icon-align-hyphenated" viewBox="0 0 24 24"><path d="M3 5h18M3 10h11M18 10h3M3 15h18M3 20h18"/></symbol>
     <symbol id="icon-align-ragged" viewBox="0 0 24 24"><path d="M3 5h18M3 10h12M3 15h16M3 20h9"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13zM15.5 15.5L20 20"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM12 10.5v6.5M12 7.5v.5"/></symbol>
+    <symbol id="icon-sort-down" viewBox="0 0 24 24"><path d="M4 6h9M4 12h7M4 18h5M18 5v14M15 16l3 3 3-3"/></symbol>
+    <symbol id="icon-sort-up" viewBox="0 0 24 24"><path d="M4 6h9M4 12h7M4 18h5M18 19V5M15 8l3-3 3 3"/></symbol>
+    <symbol id="icon-arrow-down" viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></symbol>
+    <symbol id="icon-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   </svg>
 
   <!-- Inline progress indicator for reading/downloading/saving -->
@@ -125,11 +132,23 @@
       </nav>
 
       <div class="panelContent">
-        <!-- With books in the library, a field above them narrows the list by title or author. -->
+        <!-- With books in the library, a field above them narrows the list by title or author, and a
+             button beside it opens the orders. -->
         <section id="librarySection" class="panelSection">
-          <div id="librarySearchRow" class="searchRow hidden">
-            <input id="librarySearchField" type="text" placeholder="Search titles and authors" aria-label="Search titles and authors" enterkeyhint="search" autocomplete="off" spellcheck="false" dir="auto" />
-            <button id="librarySearchClear" type="button" class="hidden" title="Clear search" aria-label="Clear search">✕</button>
+          <div id="libraryTools" class="searchTools hidden">
+            <div id="librarySearchRow" class="searchRow">
+              <svg class="icon searchIcon" aria-hidden="true"><use href="#icon-search"/></svg>
+              <input id="librarySearchField" type="text" placeholder="Search titles and authors" aria-label="Search titles and authors" enterkeyhint="search" autocomplete="off" spellcheck="false" dir="auto" />
+              <button id="librarySearchClear" type="button" class="hidden" title="Clear search" aria-label="Clear search">✕</button>
+            </div>
+            <button id="librarySort" class="toolButton" type="button" aria-expanded="false" aria-controls="librarySortList" title="Sort books" aria-label="Sort books"><svg class="icon" aria-hidden="true"><use href="#icon-sort-down"/></svg></button>
+          </div>
+          <!-- The chosen order is inverted and carries the arrow; choosing it again reverses it. -->
+          <div id="librarySortList" class="sortList hidden" role="radiogroup" aria-label="Sort books by">
+            <button type="button" role="radio" data-sort="read">Read</button>
+            <button type="button" role="radio" data-sort="added">Added</button>
+            <button type="button" role="radio" data-sort="title">Title</button>
+            <button type="button" role="radio" data-sort="author">Author</button>
           </div>
           <ul id="library" class="library">
             <li class="libraryAddItem">
@@ -138,17 +157,31 @@
           </ul>
         </section>
 
-        <!-- Searching the book replaces the contents list with the results until it is cleared. -->
+        <!-- Searching the book replaces the contents list with the results until it is cleared.
+             Beside the search, a button opens the book's details. -->
         <section id="contentsSection" class="panelSection">
-          <div id="searchRow" class="searchRow hidden">
-            <input id="searchField" type="text" placeholder="Search in this book" aria-label="Search in this book" enterkeyhint="search" autocomplete="off" spellcheck="false" dir="auto" />
-            <button id="searchClear" type="button" class="hidden" title="Clear search" aria-label="Clear search">✕</button>
+          <div id="contentsTools" class="searchTools hidden">
+            <div id="searchRow" class="searchRow">
+              <svg class="icon searchIcon" aria-hidden="true"><use href="#icon-search"/></svg>
+              <input id="searchField" type="text" placeholder="Search in this book" aria-label="Search in this book" enterkeyhint="search" autocomplete="off" spellcheck="false" dir="auto" />
+              <button id="searchClear" type="button" class="hidden" title="Clear search" aria-label="Clear search">✕</button>
+            </div>
+            <button id="bookInfo" class="toolButton" type="button" title="Book info" aria-label="Book info"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg></button>
           </div>
           <p id="searchStatus" class="searchStatus hidden" role="status"></p>
           <ul id="searchList" class="searchList hidden"></ul>
           <ul id="tocList" class="tocList">
             <li class="meta">Open a book to see its table of contents.</li>
           </ul>
+        </section>
+
+        <!-- The open book's details, from the button beside the contents search. Filled when shown. -->
+        <section id="infoSection" class="panelSection">
+          <div class="infoBack">
+            <button id="infoBack" class="toolButton" type="button" title="Back" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg></button>
+            <h3>Book info</h3>
+          </div>
+          <div id="infoContent"></div>
         </section>
 
         <!-- Shown while the book has bookmarks; each keeps its chapter and the words it starts at. -->
@@ -191,10 +224,17 @@
               <button id="fontNext" type="button" title="Next font" aria-label="Next font">›</button>
             </div>
             <div class="segmented justify" role="radiogroup" aria-label="Text alignment">
-              <button type="button" data-justify="book" aria-pressed="false" title="Book’s text alignment"><svg class="icon" aria-hidden="true"><use href="#icon-align-book"/></svg>Book’s</button>
+              <button type="button" data-justify="book" aria-pressed="false" title="Original text alignment"><svg class="icon" aria-hidden="true"><use href="#icon-align-book"/></svg>Original</button>
               <button type="button" data-justify="off" aria-pressed="false" title="Ragged edge, aligned to the start"><svg class="icon" aria-hidden="true"><use href="#icon-align-ragged"/></svg>Ragged</button>
               <button type="button" data-justify="on" aria-pressed="false" title="Justified, without hyphens"><svg class="icon" aria-hidden="true"><use href="#icon-align-justified"/></svg>Justified</button>
               <button type="button" data-justify="hyphenated" aria-pressed="false" title="Justified, with words hyphenated"><svg class="icon" aria-hidden="true"><use href="#icon-align-hyphenated"/></svg>Hyphenated</button>
+            </div>
+            <!-- With a book open and another in the library: which style this book reads in, and so what
+                 the controls above change. Both sides are named, so the scope reads at a glance. Last, away
+                 from the tabs; segmented like the alignment buttons. -->
+            <div id="ownStyle" class="segmented ownStyle hidden" role="group" aria-label="Style used by this book">
+              <button type="button" data-own-style="false" aria-pressed="true">All books</button>
+              <button type="button" data-own-style="true" aria-pressed="false">This book</button>
             </div>
           </div>
         </section>

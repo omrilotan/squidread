@@ -106,10 +106,42 @@ private class OpenedBook(val publication: Publication, val toc: List<TocEntry>, 
 
 @OptIn(ExperimentalReadiumApi::class)
 class MainActivity : AppCompatActivity() {
-	private enum class Section { STYLES, CONTENTS, BOOKMARKS, LIBRARY, SETTINGS }
+	/** [INFO] has no tab of its own: it opens from Contents, whose tab stays marked. */
+	private enum class Section { STYLES, CONTENTS, BOOKMARKS, LIBRARY, SETTINGS, INFO }
 
 	private val app get() = application as SquidreadApplication
 	private val prefs get() = app.prefs
+
+	/** The Aa settings in use: the open book's own when it has them, otherwise the shared ones. */
+	private val style = StyleSettings()
+
+	private inner class StyleSettings {
+		/** The open book, while it reads in its own style. */
+		private val own: Book? get() = book?.takeIf { it.ownStyle && it.style != null }
+
+		private fun current() = own?.style ?: prefs.readingStyle()
+
+		private fun update(change: (ReadingStyle) -> ReadingStyle, shared: () -> Unit) {
+			val selected = own
+			if (selected != null) library.saveStyle(selected.id, true, change(selected.style!!)) else shared()
+		}
+
+		var fontSize: Double
+			get() = current().fontSize
+			set(value) = update({ it.copy(fontSize = value) }) { prefs.fontSize = value }
+		var fontFamily: String?
+			get() = current().fontFamily
+			set(value) = update({ it.copy(fontFamily = value) }) { prefs.fontFamily = value }
+		var lineHeight: Double?
+			get() = current().lineHeight
+			set(value) = update({ it.copy(lineHeight = value) }) { prefs.lineHeight = value }
+		var pageMargins: Double
+			get() = current().pageMargins
+			set(value) = update({ it.copy(pageMargins = value) }) { prefs.pageMargins = value }
+		var alignment: Alignment?
+			get() = current().alignment
+			set(value) = update({ it.copy(alignment = value) }) { prefs.alignment = value }
+	}
 	private val library get() = app.library
 	private val fonts get() = app.fonts
 
@@ -135,6 +167,9 @@ class MainActivity : AppCompatActivity() {
 	private lateinit var menuTitle: TextView
 	private lateinit var bookmarkToggle: ImageView
 	private lateinit var fontSizeValue: TextView
+	private lateinit var ownStyleRow: View
+	private lateinit var ownStyleAll: View
+	private lateinit var ownStyleBook: View
 	private lateinit var lineHeightValue: TextView
 	private lateinit var pageMarginsValue: TextView
 	private lateinit var alignmentButtons: Map<Alignment?, TextView>
@@ -144,6 +179,9 @@ class MainActivity : AppCompatActivity() {
 	private lateinit var tocList: RecyclerView
 	private lateinit var tocEmpty: TextView
 	private lateinit var bookmarkList: RecyclerView
+	private lateinit var contentsTools: View
+	private lateinit var bookInfoButton: View
+	private lateinit var infoContent: LinearLayout
 	private lateinit var searchRow: View
 	private lateinit var searchField: EditText
 	private lateinit var searchClear: View
@@ -153,7 +191,10 @@ class MainActivity : AppCompatActivity() {
 	private lateinit var searchPosition: TextView
 	private lateinit var searchPrevious: View
 	private lateinit var searchNext: View
-	private lateinit var librarySearchRow: View
+	private lateinit var libraryTools: View
+	private lateinit var librarySortButton: ImageView
+	private lateinit var librarySortList: LinearLayout
+	private var sortButtons: Map<LibrarySort, TextView> = emptyMap()
 	private lateinit var librarySearchField: EditText
 	private lateinit var librarySearchClear: View
 	private lateinit var libraryList: RecyclerView
@@ -309,6 +350,8 @@ class MainActivity : AppCompatActivity() {
 		onBackPressedDispatcher.addCallback(this) {
 			val nav = navigator
 			when {
+				menu.isVisible && section == Section.INFO -> showSection(Section.CONTENTS)
+				menu.isVisible && librarySortList.isVisible -> showSortList(false)
 				menu.isVisible -> closeMenu()
 				bookEnd.isVisible -> showEnd(false)
 				searchBar.isVisible -> endSearch()
@@ -563,6 +606,9 @@ class MainActivity : AppCompatActivity() {
 		menuTitle = findViewById(R.id.menu_title)
 		bookmarkToggle = findViewById(R.id.bookmark_toggle)
 		fontSizeValue = findViewById(R.id.font_reset)
+		ownStyleRow = findViewById(R.id.own_style)
+		ownStyleAll = findViewById(R.id.own_style_all)
+		ownStyleBook = findViewById(R.id.own_style_book)
 		lineHeightValue = findViewById(R.id.line_height_reset)
 		pageMarginsValue = findViewById(R.id.margins_reset)
 		alignmentButtons = mapOf(
@@ -580,6 +626,9 @@ class MainActivity : AppCompatActivity() {
 		tocList = findViewById(R.id.toc_list)
 		tocEmpty = findViewById(R.id.toc_empty)
 		bookmarkList = findViewById(R.id.bookmark_list)
+		contentsTools = findViewById(R.id.contents_tools)
+		bookInfoButton = findViewById(R.id.book_info)
+		infoContent = findViewById(R.id.info_content)
 		searchRow = findViewById(R.id.search_row)
 		searchField = findViewById(R.id.search_field)
 		searchClear = findViewById(R.id.search_clear)
@@ -589,7 +638,9 @@ class MainActivity : AppCompatActivity() {
 		searchPosition = findViewById(R.id.search_position)
 		searchPrevious = findViewById(R.id.search_previous)
 		searchNext = findViewById(R.id.search_next)
-		librarySearchRow = findViewById(R.id.library_search_row)
+		libraryTools = findViewById(R.id.library_tools)
+		librarySortButton = findViewById(R.id.library_sort)
+		librarySortList = findViewById(R.id.library_sort_list)
 		librarySearchField = findViewById(R.id.library_search_field)
 		librarySearchClear = findViewById(R.id.library_search_clear)
 		libraryList = findViewById(R.id.library_list)
@@ -599,6 +650,7 @@ class MainActivity : AppCompatActivity() {
 			Section.BOOKMARKS to findViewById(R.id.bookmark_list),
 			Section.LIBRARY to findViewById(R.id.section_library),
 			Section.SETTINGS to findViewById(R.id.section_settings),
+			Section.INFO to findViewById(R.id.section_info),
 		)
 		tabViews = mapOf(
 			Section.STYLES to findViewById(R.id.tab_styles),
@@ -615,6 +667,8 @@ class MainActivity : AppCompatActivity() {
 		chapterInfoView.setOnClickListener { if (navigator != null) openMenu(Section.CONTENTS) }
 		tabViews.forEach { (tab, view) -> view.setOnClickListener { showSection(tab) } }
 
+		ownStyleAll.setOnClickListener { setOwnStyle(false) }
+		ownStyleBook.setOnClickListener { setOwnStyle(true) }
 		findViewById<View>(R.id.font_decrease).setOnClickListener { changeFontSize(-ReaderPreferences.FONT_SIZE_STEP) }
 		findViewById<View>(R.id.font_increase).setOnClickListener { changeFontSize(ReaderPreferences.FONT_SIZE_STEP) }
 		findViewById<View>(R.id.font_reset).setOnClickListener { setFontSize(1.0) }
@@ -660,6 +714,7 @@ class MainActivity : AppCompatActivity() {
 		searchNext.setOnClickListener { showResult(searchIndex + 1) }
 		searchPosition.setOnClickListener { openMenu(Section.CONTENTS) }
 		findViewById<View>(R.id.search_end).setOnClickListener { endSearch() }
+		bookInfoButton.setOnClickListener { showSection(Section.INFO) }
 
 		libraryAdapter = LibraryAdapter(
 			library = library,
@@ -704,11 +759,80 @@ class MainActivity : AppCompatActivity() {
 			libraryList.scrollToPosition(0)
 		}
 		librarySearchClear.setOnClickListener { librarySearchField.text.clear() }
+
+		libraryAdapter.setOrder(prefs.librarySort, prefs.librarySortReversed)
+		sortButtons = listOf(
+			LibrarySort.READ to R.string.sort_read,
+			LibrarySort.ADDED to R.string.sort_added,
+			LibrarySort.TITLE to R.string.sort_title,
+			LibrarySort.AUTHOR to R.string.sort_author,
+		).associate { (order, text) ->
+			order to button(getString(text)) { chooseSort(order) }.apply {
+				gravity = Gravity.CENTER_VERTICAL or Gravity.START
+				compoundDrawablePadding = dp(8)
+				compoundDrawableTintList = ContextCompat.getColorStateList(context, R.color.button_text)
+			}.also { view ->
+				// Stacked, sharing borders: each after the first overlaps the one above by a border's width.
+				librarySortList.addView(
+					view,
+					LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+						if (librarySortList.childCount > 0) topMargin = -dp(1)
+					},
+				)
+			}
+		}
+		librarySortButton.setOnClickListener { showSortList(!librarySortList.isVisible) }
+		updateSortControls()
+	}
+
+	/** Opens or closes the library's orders; the books stay as they are until one is chosen. */
+	private fun showSortList(visible: Boolean) {
+		if (visible) hideKeyboard()
+		librarySortList.isVisible = visible
+		librarySortButton.isSelected = visible
+	}
+
+	/** A new order in its own direction; the chosen one again, reversed. */
+	private fun chooseSort(order: LibrarySort) {
+		val reversed = order == libraryAdapter.sort && !libraryAdapter.reversed
+		prefs.librarySort = order
+		prefs.librarySortReversed = reversed
+		libraryAdapter.setOrder(order, reversed)
+		updateSortControls()
+		showSortList(false)
+		libraryAdapter.refresh(book?.id)
+		libraryList.scrollToPosition(0)
+	}
+
+	/** The arrow on the button and the chosen order point the way the books run. */
+	private fun updateSortControls() {
+		val order = libraryAdapter.sort
+		val descending = order.descending != libraryAdapter.reversed
+		val arrow = if (descending) R.drawable.ic_arrow_down else R.drawable.ic_arrow_up
+		librarySortButton.setImageResource(if (descending) R.drawable.ic_sort_down else R.drawable.ic_sort_up)
+		val dates = order == LibrarySort.READ || order == LibrarySort.ADDED
+		val direction = getString(
+			when {
+				dates && descending -> R.string.sort_newest_first
+				dates -> R.string.sort_oldest_first
+				descending -> R.string.sort_z_to_a
+				else -> R.string.sort_a_to_z
+			},
+		)
+		sortButtons.forEach { (key, view) ->
+			val chosen = key == order
+			view.isSelected = chosen
+			view.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (chosen) arrow else 0, 0)
+			view.contentDescription = if (chosen) "${view.text}, $direction" else null
+		}
+		librarySortButton.contentDescription = getString(R.string.sort_books_by, sortButtons[order]?.text, direction)
 	}
 
 	/** The library, with its search field while there are books to search. */
 	private fun refreshLibrary() {
-		librarySearchRow.isVisible = library.all().isNotEmpty()
+		val hasBooks = library.all().isNotEmpty()
+		libraryTools.isVisible = hasBooks
+		if (!hasBooks) showSortList(false)
 		libraryAdapter.refresh(book?.id)
 		if (!authorsCompleted) {
 			authorsCompleted = true
@@ -1032,6 +1156,7 @@ class MainActivity : AppCompatActivity() {
 		book = selected
 		publication = opened.publication
 		menuTitle.text = selected.title
+		updateStyleControls()
 		tocAdapter.submit(opened.toc)
 		bookmarks = selected.bookmarks.mapNotNull { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
 		updateBookmarksTab()
@@ -1149,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
 		pageInChapter = null
 		menuTitle.setText(R.string.app_name)
 		tocAdapter.submit(emptyList())
+		updateStyleControls()
 		updateFooter()
 	}
 
@@ -1296,19 +1422,19 @@ class MainActivity : AppCompatActivity() {
 	}
 
 	private fun epubPreferences() = EpubPreferences(
-		fontSize = prefs.fontSize,
+		fontSize = style.fontSize,
 		fontFamily = currentFontFamily()?.takeIf { it in declaredFamilies }?.let(::FontFamily),
 		spread = Spread.NEVER,
 		scroll = false,
 		theme = if (isNight) Theme.DARK else Theme.LIGHT,
-		lineHeight = prefs.lineHeight,
-		pageMargins = prefs.pageMargins,
-		textAlign = prefs.alignment?.let { if (it == Alignment.RAGGED) TextAlign.START else TextAlign.JUSTIFY },
+		lineHeight = style.lineHeight,
+		pageMargins = style.pageMargins,
+		textAlign = style.alignment?.let { if (it == Alignment.RAGGED) TextAlign.START else TextAlign.JUSTIFY },
 		// Readium hyphenates justified text by default; words stay whole unless hyphenation is chosen.
-		hyphens = prefs.alignment?.let { it == Alignment.HYPHENATED },
+		hyphens = style.alignment?.let { it == Alignment.HYPHENATED },
 		// Readium applies line spacing and alignment only over the book's own styles, and then also
 		// evens out the book's font sizes; so the book keeps its styles until either is chosen.
-		publisherStyles = if (prefs.lineHeight == null && prefs.alignment == null) null else false,
+		publisherStyles = if (style.lineHeight == null && style.alignment == null) null else false,
 		// Maximum contrast for e-ink, whatever greys the book asks for.
 		textColor = Color(ContextCompat.getColor(this, R.color.ink)),
 		backgroundColor = Color(ContextCompat.getColor(this, R.color.paper)),
@@ -1614,12 +1740,22 @@ class MainActivity : AppCompatActivity() {
 
 	private fun showSection(requested: Section) {
 		// Bookmarks of a book that has none, such as another book's last section.
-		val target = if (requested == Section.BOOKMARKS && bookmarks.isEmpty()) Section.CONTENTS else requested
+		// The details of a book that is no longer open.
+		val target = when {
+			requested == Section.BOOKMARKS && bookmarks.isEmpty() -> Section.CONTENTS
+			requested == Section.INFO && (book == null || publication == null) -> Section.CONTENTS
+			else -> requested
+		}
 		if (target != section) hideKeyboard()
+		if (target != Section.LIBRARY) showSortList(false)
+		// A book added or removed since may show or hide All books / This book.
+		if (target == Section.STYLES) updateOwnStyleSwitch()
 		section = target
 		sectionViews.forEach { (key, view) -> view.isVisible = key == target }
-		tabViews.forEach { (key, view) -> view.isSelected = key == target }
+		val tab = if (target == Section.INFO) Section.CONTENTS else target
+		tabViews.forEach { (key, view) -> view.isSelected = key == tab }
 		when (target) {
+			Section.INFO -> showInfo()
 			Section.LIBRARY -> refreshLibrary()
 			Section.CONTENTS -> showContents()
 			Section.BOOKMARKS -> showBookmarks()
@@ -1631,6 +1767,8 @@ class MainActivity : AppCompatActivity() {
 	/** The contents list, or a search's results in its place. */
 	private fun showContents() {
 		searchRow.isVisible = publication?.isSearchable == true
+		bookInfoButton.isVisible = book != null && publication != null
+		contentsTools.isVisible = searchRow.isVisible || bookInfoButton.isVisible
 		val searching = searchQuery != null
 		searchStatus.isVisible = searching
 		searchList.isVisible = searching && searchResults.isNotEmpty()
@@ -1647,6 +1785,144 @@ class MainActivity : AppCompatActivity() {
 			showsSections -> tocEmpty.setText(R.string.toc_sections)
 		}
 		tocAdapter.activePosition.takeIf { it >= 0 }?.let { tocList.scrollToPosition(it) }
+	}
+
+	// --- Book info -------------------------------------------------------------
+
+	/**
+	 * The open book's details. Built in one go on the main thread, so the panel draws once: the
+	 * only disk work is the file's size and its small package document.
+	 */
+	private fun showInfo() {
+		val selected = book ?: return
+		val opened = publication ?: return
+		val locator = currentLocator
+		val info = BookInfo.build(
+			context = this,
+			book = selected,
+			publication = opened,
+			file = library.file(selected.id),
+			locator = locator,
+			chapter = locator?.let { tocAdapter.entryFor(it) },
+			chapterCount = tocAdapter.topLevelCount,
+			bookmarkCount = bookmarks.size,
+		)
+		val content = infoContent
+		content.removeAllViews()
+		val ink = ContextCompat.getColor(this, R.color.ink)
+		fun text(value: String, size: Float, bold: Boolean = false) = TextView(this).apply {
+			text = value
+			textSize = size
+			setTextColor(ink)
+			textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+			textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+			if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+		}
+		val wide = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+
+		// Back to Contents, where the panel was opened from.
+		content.addView(
+			LinearLayout(this).apply {
+				orientation = LinearLayout.HORIZONTAL
+				gravity = Gravity.CENTER_VERTICAL
+				addView(
+					ImageView(this@MainActivity, null, 0, R.style.Squidread_Button).apply {
+						setImageResource(R.drawable.ic_back)
+						imageTintList = ContextCompat.getColorStateList(context, R.color.button_text)
+						scaleType = ImageView.ScaleType.CENTER
+						setPadding(0, 0, 0, 0)
+						contentDescription = getString(R.string.back)
+						setOnClickListener { showSection(Section.CONTENTS) }
+					},
+					LinearLayout.LayoutParams(dp(46), dp(46)),
+				)
+				addView(
+					heading(R.string.book_info).apply { setPadding(dp(12), 0, 0, 0) },
+					LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+				)
+			},
+			wide(),
+		)
+
+		// The cover beside the title and authors.
+		val cover = ImageView(this).apply {
+			scaleType = ImageView.ScaleType.FIT_START
+			adjustViewBounds = true
+			importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+		}
+		val cached = app.covers.cached(selected.id)
+		if (cached != null) {
+			cover.setImageBitmap(cached)
+		} else {
+			cover.isVisible = false
+			lifecycleScope.launch {
+				app.covers.load(selected.id, library.coverFile(selected.id))?.let {
+					cover.setImageBitmap(it)
+					cover.isVisible = true
+				}
+			}
+		}
+		content.addView(
+			LinearLayout(this).apply {
+				orientation = LinearLayout.HORIZONTAL
+				setPadding(0, dp(16), 0, dp(8))
+				addView(cover, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(14) })
+				addView(
+					LinearLayout(this@MainActivity).apply {
+						orientation = LinearLayout.VERTICAL
+						addView(text(info.title, 20f, bold = true))
+						info.byline?.let { addView(text(it, 15f).apply { setPadding(0, dp(6), 0, 0) }) }
+					},
+					LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+				)
+			},
+			wide(),
+		)
+
+		// The description, six lines at first; More shows the rest when there is more.
+		info.description?.let { description ->
+			val body = text(description, 15f).apply {
+				maxLines = DESCRIPTION_LINES
+				ellipsize = android.text.TextUtils.TruncateAt.END
+				setLineSpacing(0f, 1.3f)
+				setPadding(0, dp(8), 0, dp(8))
+			}
+			val more = button(getString(R.string.info_more)) {}.apply { isVisible = false }
+			more.setOnClickListener {
+				val open = body.maxLines == DESCRIPTION_LINES
+				body.maxLines = if (open) Int.MAX_VALUE else DESCRIPTION_LINES
+				more.setText(if (open) R.string.info_less else R.string.info_more)
+			}
+			body.post {
+				val layout = body.layout ?: return@post
+				more.isVisible = layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+			}
+			content.addView(body, wide())
+			content.addView(more, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+		}
+
+		// Book, Reading and File, each under a rule: labels at the start, values beside them.
+		info.groups.forEach { group ->
+			content.addView(
+				text(getString(group.title), 16f, bold = true).apply {
+					setBackgroundResource(R.drawable.border_top)
+					setPadding(0, dp(12), 0, dp(6))
+				},
+				wide().apply { topMargin = dp(16) },
+			)
+			group.rows.forEach { row ->
+				content.addView(
+					LinearLayout(this).apply {
+						orientation = LinearLayout.HORIZONTAL
+						setPadding(0, dp(5), 0, dp(5))
+						addView(text(getString(row.label), 14f), LinearLayout.LayoutParams(dp(112), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(12) })
+						addView(text(row.value, 14f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+					},
+					wide(),
+				)
+			}
+		}
+		(content.parent as? View)?.scrollTo(0, 0)
 	}
 
 	// --- Bookmarks -------------------------------------------------------------
@@ -1934,14 +2210,14 @@ class MainActivity : AppCompatActivity() {
 		getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
 	}
 
-	private fun changeFontSize(delta: Double) = setFontSize(prefs.fontSize + delta)
+	private fun changeFontSize(delta: Double) = setFontSize(style.fontSize + delta)
 
 	private fun setFontSize(value: Double) {
 		// Round to one decimal so repeated steps don't drift.
 		val size = ((value * 10).roundToInt() / 10.0)
 			.coerceIn(ReaderPreferences.MIN_FONT_SIZE, ReaderPreferences.MAX_FONT_SIZE)
-		if (size == prefs.fontSize) return
-		prefs.fontSize = size
+		if (size == style.fontSize) return
+		style.fontSize = size
 		restyle()
 		updateFontSizeLabel()
 	}
@@ -1960,54 +2236,86 @@ class MainActivity : AppCompatActivity() {
 
 	/** The size shows by the font size icon, like the line spacing and margins by theirs. */
 	private fun updateFontSizeLabel() {
-		val size = "${(prefs.fontSize * 100).roundToInt()}%"
+		val size = "${(style.fontSize * 100).roundToInt()}%"
 		fontSizeValue.setTextIfChanged(size)
 		ViewCompat.setStateDescription(fontSizeValue, size)
 	}
 
 	/** One step from the book's own line height starts from about Readium's default. */
 	private fun changeLineHeight(delta: Double) =
-		setLineHeight((prefs.lineHeight ?: ReaderPreferences.BOOK_LINE_HEIGHT) + delta)
+		setLineHeight((style.lineHeight ?: ReaderPreferences.BOOK_LINE_HEIGHT) + delta)
 
 	/** Sets the line height, or null for the book's own. */
 	private fun setLineHeight(value: Double?) {
 		val height = value?.let {
 			((it * 10).roundToInt() / 10.0).coerceIn(ReaderPreferences.MIN_LINE_HEIGHT, ReaderPreferences.MAX_LINE_HEIGHT)
 		}
-		if (height == prefs.lineHeight) return
-		prefs.lineHeight = height
+		if (height == style.lineHeight) return
+		style.lineHeight = height
 		restyle()
 		updateLayoutControls()
 	}
 
-	private fun changePageMargins(delta: Double) = setPageMargins(prefs.pageMargins + delta)
+	private fun changePageMargins(delta: Double) = setPageMargins(style.pageMargins + delta)
 
 	private fun setPageMargins(value: Double) {
 		val margins = ((value * 10).roundToInt() / 10.0)
 			.coerceIn(ReaderPreferences.MIN_PAGE_MARGINS, ReaderPreferences.MAX_PAGE_MARGINS)
-		if (margins == prefs.pageMargins) return
-		prefs.pageMargins = margins
+		if (margins == style.pageMargins) return
+		style.pageMargins = margins
 		restyle()
 		updateLayoutControls()
 	}
 
 	/** Sets the text alignment, or null to leave it to the book. */
 	private fun setAlignment(value: Alignment?) {
-		if (value == prefs.alignment) return
-		prefs.alignment = value
+		if (value == style.alignment) return
+		style.alignment = value
 		restyle()
 		updateLayoutControls()
 	}
 
+	/**
+	 * Moves the open book to This book (its own style) or back to All books. The first time on This
+	 * book, it starts as a copy of the All books style; back on All books, the copy is kept, so This
+	 * book again brings it back.
+	 */
+	private fun setOwnStyle(own: Boolean) {
+		val selected = book ?: return
+		if (selected.ownStyle == own) return
+		val kept = selected.style ?: if (own) prefs.readingStyle() else null
+		library.saveStyle(selected.id, own, kept)
+		updateStyleControls()
+		val family = currentFontFamily()
+		if (family != null && family !in declaredFamilies) reloadNavigator() else restyle()
+	}
+
+	/** Every Aa control, for the style now in use. */
+	private fun updateStyleControls() {
+		updateOwnStyleSwitch()
+		updateFontSizeLabel()
+		updateLayoutControls()
+		updateFontPicker()
+	}
+
+	/** Hidden until there is a second book to differ from; then the selected side is the style in use. */
+	private fun updateOwnStyleSwitch() {
+		val selected = book
+		ownStyleRow.isVisible = selected != null && library.all().size > 1
+		val own = selected?.ownStyle == true
+		ownStyleAll.isSelected = !own
+		ownStyleBook.isSelected = own
+	}
+
 	/** The line spacing and margins show their values; tapping one goes back to the default. */
 	private fun updateLayoutControls() {
-		val lineHeight = prefs.lineHeight?.toString() ?: getString(R.string.style_book)
+		val lineHeight = style.lineHeight?.toString() ?: getString(R.string.style_book)
 		lineHeightValue.setTextIfChanged(lineHeight)
 		ViewCompat.setStateDescription(lineHeightValue, lineHeight)
-		val margins = "${(prefs.pageMargins * 100).roundToInt()}%"
+		val margins = "${(style.pageMargins * 100).roundToInt()}%"
 		pageMarginsValue.setTextIfChanged(margins)
 		ViewCompat.setStateDescription(pageMarginsValue, margins)
-		alignmentButtons.forEach { (value, view) -> view.isSelected = value == prefs.alignment }
+		alignmentButtons.forEach { (value, view) -> view.isSelected = value == style.alignment }
 	}
 
 	/** Shows the fonts known so far right away, then again if listing the folder finds changes. */
@@ -2023,7 +2331,7 @@ class MainActivity : AppCompatActivity() {
 	}
 
 	/** The family in use: null for the book's own fonts, or when the chosen one is gone. */
-	private fun currentFontFamily(): String? = prefs.fontFamily?.takeIf { fonts.family(it) != null }
+	private fun currentFontFamily(): String? = style.fontFamily?.takeIf { fonts.family(it) != null }
 
 	private fun fontOptions(): List<String?> = listOf(null) + fonts.families.map { it.family }
 
@@ -2084,7 +2392,7 @@ class MainActivity : AppCompatActivity() {
 	}
 
 	private fun setFontFamily(family: String?) {
-		prefs.fontFamily = family
+		style.fontFamily = family
 		updateFontPicker()
 		if (family != null && family !in declaredFamilies) reloadNavigator() else restyle()
 	}
@@ -2198,6 +2506,7 @@ class MainActivity : AppCompatActivity() {
 		const val MAX_LOADED_READERS = 3
 		const val LIBRARY_COLUMN_DP = 140
 		const val LIBRARY_TITLE_DP = 48
+		const val DESCRIPTION_LINES = 6
 		val EXTERNAL_SCHEMES = setOf("http", "https", "mailto")
 		val WHITESPACE = Regex("\\s+")
 		val EPUB_MIME_TYPES = arrayOf("application/epub+zip", "application/octet-stream", "application/zip")

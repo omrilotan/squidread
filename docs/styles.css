@@ -150,17 +150,23 @@ section h2 {
 	margin: 0;
 }
 
+/* The device brings its own frame, so no border. */
 .screenshots img {
 	display: block;
 	width: 100%;
 	height: auto;
-	border: 2px solid var(--ink);
 }
 
 .screenshots figcaption {
-	margin-top: 10px;
-	text-align: center;
-	font-size: 0.9375rem;
+	margin-top: 12px;
+	text-wrap: balance;
+}
+
+.screenshots figcaption strong {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 1.125rem;
+	line-height: 1.2;
 }
 
 /* --- Features: a plain list between rules on phones; cards once there is room. ------- */
@@ -324,7 +330,9 @@ footer a {
 
 	.screenshots ul {
 		grid-auto-flow: row;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		/* Eight pictures: two rows of four. */
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		row-gap: 32px;
 		overflow: visible;
 	}
 

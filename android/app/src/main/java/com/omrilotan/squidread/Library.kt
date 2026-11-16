@@ -52,6 +52,12 @@ data class Book(
 	var author: String? = null,
 	/** Bookmarks, as Readium locator JSON, in reading order. */
 	var bookmarks: List<String> = emptyList(),
+	/** The name of the file it was added from; null for books added before it was kept. */
+	var fileName: String? = null,
+	/** Whether the book reads in its own style rather than the shared one. */
+	var ownStyle: Boolean = false,
+	/** The book's own style; kept when [ownStyle] is turned off, so turning it on again restores it. */
+	var style: ReadingStyle? = null,
 )
 
 /**
@@ -112,8 +118,14 @@ class Library(private val context: Context, private val covers: CoverCache) {
 				}
 			}
 			val id = idFor(copied.sha256)
+			val fileName = cleanTitle(name)
 			books[id]?.let { existing ->
 				withContext(Dispatchers.IO) { copied.file.delete() }
+				// Books added before file names were kept get theirs when the file is opened again.
+				if (existing.fileName == null && fileName != null) {
+					existing.fileName = fileName
+					save()
+				}
 				return@commit existing
 			}
 
@@ -139,7 +151,16 @@ class Library(private val context: Context, private val covers: CoverCache) {
 
 			val now = System.currentTimeMillis()
 			val title = cleanTitle(name?.substringBeforeLast('.')) ?: UNTITLED
-			val book = Book(id, title, addedAt = now, lastOpened = now, locator = null, pendingMetadata = true, sha256 = copied.sha256)
+			val book = Book(
+				id,
+				title,
+				addedAt = now,
+				lastOpened = now,
+				locator = null,
+				pendingMetadata = true,
+				sha256 = copied.sha256,
+				fileName = fileName,
+			)
 			books[id] = book
 			save()
 			book
@@ -203,6 +224,13 @@ class Library(private val context: Context, private val covers: CoverCache) {
 	fun saveBookmarks(id: String, bookmarks: List<String>) {
 		val book = books[id] ?: return
 		book.bookmarks = bookmarks
+		save()
+	}
+
+	fun saveStyle(id: String, own: Boolean, style: ReadingStyle?) {
+		val book = books[id] ?: return
+		book.ownStyle = own
+		book.style = style
 		save()
 	}
 
@@ -371,6 +399,11 @@ class Library(private val context: Context, private val covers: CoverCache) {
 					.put("pendingMetadata", book.pendingMetadata)
 					.put("sha256", book.sha256)
 					.put("author", book.author)
+					.put("fileName", book.fileName)
+					.apply {
+						if (book.ownStyle) put("ownStyle", true)
+						book.style?.let { put("style", it.toJson()) }
+					}
 					.apply { if (book.bookmarks.isNotEmpty()) put("bookmarks", JSONArray(book.bookmarks)) },
 			)
 		}
@@ -403,6 +436,9 @@ class Library(private val context: Context, private val covers: CoverCache) {
 					bookmarks = item.optJSONArray("bookmarks")?.let { list ->
 						(0 until list.length()).mapNotNull { list.optString(it).takeIf(String::isNotEmpty) }
 					}.orEmpty(),
+					fileName = cleanTitle(item.optString("fileName")),
+					ownStyle = item.optBoolean("ownStyle"),
+					style = item.optJSONObject("style")?.let(ReadingStyle::fromJson),
 				)
 			} catch (error: JSONException) {
 				continue
@@ -474,6 +510,22 @@ class Library(private val context: Context, private val covers: CoverCache) {
 			""
 		}
 
+		/** The EPUB version its package document gives, such as "3.0"; null when it can't be read. */
+		fun epubVersion(file: File): String? = try {
+			ZipFile(file).use { zip ->
+				val container = zip.readSmall(CONTAINER_PATH) ?: return@use null
+				val packagePath = parse(container) { parser, found ->
+					if (parser.name == "rootfile") parser.getAttributeValue(null, "full-path")?.let(found)
+				}.firstOrNull() ?: return@use null
+				val document = zip.readSmall(packagePath) ?: return@use null
+				parse(document) { parser, found ->
+					if (parser.name == "package") parser.getAttributeValue(null, "version")?.let(found)
+				}.firstOrNull()?.trim()?.takeIf { VERSION.matches(it) }
+			}
+		} catch (error: Exception) {
+			null
+		}
+
 		private fun ZipFile.readSmall(path: String): ByteArray? {
 			val entry = getEntry(path) ?: return null
 			if (entry.size !in 0..MAX_PACKAGE_BYTES) return null
@@ -492,6 +544,7 @@ class Library(private val context: Context, private val covers: CoverCache) {
 			return found
 		}
 
+		private val VERSION = Regex("\\d+(\\.\\d+)*")
 		private const val CONTAINER_PATH = "META-INF/container.xml"
 		private const val DC_NAMESPACE = "http://purl.org/dc/elements/1.1/"
 		private const val MAX_PACKAGE_BYTES = 4L shl 20

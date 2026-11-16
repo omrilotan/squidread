@@ -24,7 +24,8 @@ const viewerEmptyTitleEl = document.getElementById('viewerEmptyTitle');
 const selectBookBtn = document.getElementById('selectBookBtn');
 const readerIntroEl = document.getElementById('readerIntro');
 const readerIntroZonesEl = document.getElementById('readerIntroZones');
-const searchRowEl = document.getElementById('searchRow');
+const contentsToolsEl = document.getElementById('contentsTools');
+const infoContentEl = document.getElementById('infoContent');
 const searchFieldEl = document.getElementById('searchField');
 const searchClearEl = document.getElementById('searchClear');
 const searchStatusEl = document.getElementById('searchStatus');
@@ -33,7 +34,9 @@ const searchBarEl = document.getElementById('searchBar');
 const searchPositionEl = document.getElementById('searchPosition');
 const searchPreviousEl = document.getElementById('searchPrevious');
 const searchNextEl = document.getElementById('searchNext');
-const librarySearchRowEl = document.getElementById('librarySearchRow');
+const libraryToolsEl = document.getElementById('libraryTools');
+const librarySortEl = document.getElementById('librarySort');
+const librarySortListEl = document.getElementById('librarySortList');
 const librarySearchFieldEl = document.getElementById('librarySearchField');
 const librarySearchClearEl = document.getElementById('librarySearchClear');
 const bookEndEl = document.getElementById('bookEnd');
@@ -354,10 +357,8 @@ function wireReaderAspectControls() {
   loadReaderAspectSettings();
   applyReaderAspectRatio();
   wireEvents();
-  const savedFontSize = parseFloat(localStorage.getItem('squidreadFontSize'));
-  if (savedFontSize > 0) currentFontSize = savedFontSize;
-  applyFontSize();
   loadReadingStyles();
+  applyFontSize();
   await loadFonts();
   await renderLibrary();
   await refreshEmptyState();
@@ -757,6 +758,16 @@ function wireSearchEvents() {
     if (event.key === 'Enter') librarySearchFieldEl.blur();
   });
   librarySearchClearEl.addEventListener('click', () => setLibraryQuery(''));
+
+  librarySortEl.addEventListener('click', () => showSortList(librarySortListEl.classList.contains('hidden')));
+  librarySortListEl.addEventListener('click', (event) => {
+    const option = isDomElement(event.target) ? event.target.closest('[data-sort]') : null;
+    if (option) chooseSort(option.dataset.sort);
+  });
+  updateSortControls();
+
+  document.getElementById('bookInfo').addEventListener('click', () => showInfo());
+  document.getElementById('infoBack').addEventListener('click', () => switchPanelSection('contents'));
 }
 
 /** Finds text in the whole book, a chapter at a time, and lists where it is. */
@@ -1496,16 +1507,106 @@ function blobToDataUrl(blob) {
 let libraryQuery = '';
 let authorsCompleted = false;
 
+// --- Library order ---------------------------------------------------------------
+
+/** The library's orders, each with its own direction: the latest first for dates, A to Z for names. */
+const LIBRARY_SORTS = { read: { descending: true }, added: { descending: true }, title: { descending: false }, author: { descending: false } };
+let librarySort = 'read';
+let librarySortReversed = false;
+try {
+  const stored = localStorage.getItem('squidreadLibrarySort');
+  if (stored in LIBRARY_SORTS) librarySort = stored;
+  librarySortReversed = localStorage.getItem('squidreadLibrarySortReversed') === 'true';
+} catch (error) {}
+
+/** Opens or closes the library's orders; the books stay as they are until one is chosen. */
+function showSortList(visible) {
+  librarySortListEl.classList.toggle('hidden', !visible);
+  librarySortEl.classList.toggle('active', visible);
+  librarySortEl.setAttribute('aria-expanded', String(visible));
+  if (visible) librarySearchFieldEl.blur();
+}
+
+/** A new order in its own direction; the chosen one again, reversed. */
+function chooseSort(sort) {
+  if (!(sort in LIBRARY_SORTS)) return;
+  librarySortReversed = sort === librarySort && !librarySortReversed;
+  librarySort = sort;
+  try {
+    localStorage.setItem('squidreadLibrarySort', librarySort);
+    localStorage.setItem('squidreadLibrarySortReversed', String(librarySortReversed));
+  } catch (error) {}
+  updateSortControls();
+  showSortList(false);
+  // Books added before authors were kept have theirs read first.
+  if (sort === 'author') completeAuthors();
+  renderLibrary();
+  libraryEl.scrollTop = 0;
+}
+
+/** The arrow on the button and on the chosen order point the way the books run. */
+function updateSortControls() {
+  const descending = LIBRARY_SORTS[librarySort].descending !== librarySortReversed;
+  const dates = librarySort === 'read' || librarySort === 'added';
+  const direction = dates ? (descending ? 'newest first' : 'oldest first') : (descending ? 'Z to A' : 'A to Z');
+  librarySortEl.querySelector('use').setAttribute('href', descending ? '#icon-sort-down' : '#icon-sort-up');
+  for (const option of librarySortListEl.querySelectorAll('[data-sort]')) {
+    const chosen = option.dataset.sort === librarySort;
+    option.classList.toggle('active', chosen);
+    option.setAttribute('aria-checked', String(chosen));
+    option.querySelector('svg')?.remove();
+    option.removeAttribute('aria-label');
+    if (!chosen) continue;
+    option.setAttribute('aria-label', `${option.textContent.trim()}, ${direction}`);
+    option.insertAdjacentHTML('beforeend', `<svg class="icon" aria-hidden="true"><use href="#icon-arrow-${descending ? 'down' : 'up'}"/></svg>`);
+  }
+  const label = `Sort books: ${librarySortListEl.querySelector('.active')?.textContent.trim()}, ${direction}`;
+  librarySortEl.title = label;
+  librarySortEl.setAttribute('aria-label', label);
+}
+
+/** The title without a leading "The", "A" or "An", which titles sort without. */
+function sortableTitle(record) {
+  return (record.title || record.name || '').trim().replace(/^(the|a|an)\s+/i, '');
+}
+
 /**
- * The books, most recently opened first, then the "Add EPUB" tile. While there are no books, a
+ * The first author's last name, the last word of the name. Books seldom say how a name sorts,
+ * and the library keeps the names only as shown.
+ */
+function surname(authors) {
+  return (authors || '').split(',')[0].trim().split(/\s+/).pop() || '';
+}
+
+/** The books in the chosen order. */
+function sortBooks(books) {
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const read = (record) => record.lastOpened || record.createdAt || 0;
+  const compare = {
+    read: (a, b) => read(b) - read(a),
+    added: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    title: (a, b) => collator.compare(sortableTitle(a), sortableTitle(b)),
+    author: (a, b) => collator.compare(surname(a.author), surname(b.author))
+      || collator.compare(a.author || '', b.author || '')
+      || collator.compare(sortableTitle(a), sortableTitle(b)),
+  }[librarySort];
+  // Books without an author go last, whichever way the rest run.
+  const unnamed = librarySort === 'author' ? books.filter((record) => !record.author?.trim()) : [];
+  const named = books.filter((record) => !unnamed.includes(record)).sort(compare);
+  if (librarySortReversed) named.reverse();
+  return [...named, ...unnamed.sort((a, b) => collator.compare(sortableTitle(a), sortableTitle(b)))];
+}
+
+/**
+ * The books in the chosen order, then the "Add EPUB" tile. While there are no books, a
  * tile suggesting free books comes before it, and a note follows across the whole row. With a
  * query, only the books whose title or author has every word of it, or a note that none do.
  */
 async function renderLibrary() {
   log.debug('Rendering library');
-  const books = await db.getAll('books');
-  books.sort((a, b) => (b.lastOpened || b.createdAt) - (a.lastOpened || a.createdAt));
-  librarySearchRowEl?.classList.toggle('hidden', !books.length);
+  const books = sortBooks(await db.getAll('books'));
+  libraryToolsEl.classList.toggle('hidden', !books.length);
+  if (!books.length) showSortList(false);
 
   const words = fold(libraryQuery).split(' ').filter(Boolean);
   const filtering = words.length > 0 && books.length > 0;
@@ -1643,7 +1744,7 @@ async function completeAuthors() {
     record.author = await readAuthor(record.blob);
     await db.put('books', record);
   }
-  if (libraryQuery.trim()) await renderLibrary();
+  if (libraryQuery.trim() || librarySort === 'author') await renderLibrary();
 }
 
 /**
@@ -1672,6 +1773,239 @@ async function readAuthor(blob) {
     log.debug('Could not read the author:', error);
     return '';
   }
+}
+
+// --- Book info ------------------------------------------------------------------
+
+/** Contributor roles shown in the info panel, by their MARC relator codes. */
+const INFO_ROLES = [['trl', 'Translator'], ['edt', 'Editor'], ['ill', 'Illustrator'], ['art', 'Illustrator'], ['nrt', 'Narrator']];
+
+/**
+ * What the package document says about the book, beyond what epub.js reads: who did what,
+ * subjects, series and the EPUB version. Empty when the file can't be read.
+ */
+async function readPackageInfo(blob) {
+  try {
+    const zip = await window.JSZip.loadAsync(blob);
+    const container = await readSmall(zip, 'META-INF/container.xml');
+    const parser = new DOMParser();
+    const rootfile = container && parser.parseFromString(container, 'application/xml').getElementsByTagNameNS('*', 'rootfile')[0];
+    const packagePath = rootfile?.getAttribute('full-path');
+    const text = packagePath && await readSmall(zip, packagePath);
+    if (!text) return {};
+    const opf = parser.parseFromString(text, 'application/xml');
+    const pkg = opf.documentElement;
+    const dc = (name) => [...opf.getElementsByTagNameNS(DC_NAMESPACE, name)];
+    const metas = [...opf.getElementsByTagNameNS('*', 'meta')];
+    // EPUB 3 refines an element by its id; EPUB 2 puts the role on the element itself.
+    const refined = (element, property) => {
+      const id = element.getAttribute('id');
+      const meta = id && metas.find((item) => item.getAttribute('refines') === `#${id}` && item.getAttribute('property') === property);
+      return meta?.textContent.trim() || '';
+    };
+    const roleOf = (element) => [...element.attributes].find((attribute) => attribute.localName === 'role')?.value || refined(element, 'role');
+    const contributors = [...dc('creator'), ...dc('contributor')].map((element) => ({
+      name: cleanTitle(element.textContent),
+      role: roleOf(element) || (element.localName === 'creator' ? 'aut' : 'ctb'),
+    })).filter((item) => item.name);
+    const named = (role) => [...new Set(contributors.filter((item) => item.role === role).map((item) => item.name))].join(', ');
+
+    const series = metas
+      .filter((meta) => meta.getAttribute('property') === 'belongs-to-collection' && refined(meta, 'collection-type') !== 'set')
+      .map((meta) => ({ name: cleanTitle(meta.textContent), position: refined(meta, 'group-position') }));
+    const calibre = metas.find((meta) => meta.getAttribute('name') === 'calibre:series');
+    if (!series.length && calibre) {
+      const index = metas.find((meta) => meta.getAttribute('name') === 'calibre:series_index')?.getAttribute('content') || '';
+      series.push({ name: cleanTitle(calibre.getAttribute('content')), position: index.replace(/\.0+$/, '') });
+    }
+
+    const roles = {};
+    for (const [code, label] of INFO_ROLES) {
+      const names = named(code);
+      if (names) roles[label] = roles[label] ? `${roles[label]}, ${names}` : names;
+    }
+    return {
+      version: /^\d+(\.\d+)*$/.test(pkg.getAttribute('version') || '') ? pkg.getAttribute('version') : '',
+      roles,
+      contributors: named('ctb'),
+      subjects: [...new Set(dc('subject').map((element) => cleanTitle(element.textContent)).filter(Boolean))].join('; '),
+      series: series.filter((item) => item.name).map((item) => (item.position ? `${item.name}, book ${item.position}` : item.name)).join('; '),
+      languages: [...new Set(dc('language').map((element) => element.textContent.trim()).filter(Boolean))],
+      rights: cleanTitle(dc('rights')[0]?.textContent),
+      modified: metas.find((meta) => meta.getAttribute('property') === 'dcterms:modified')?.textContent.trim() || '',
+    };
+  } catch (error) {
+    log.debug('Could not read the package document:', error);
+    return {};
+  }
+}
+
+/** A language's name in the reader's language, or its code when the browser doesn't know it. */
+function languageName(tag) {
+  try {
+    return new Intl.DisplayNames(undefined, { type: 'language' }).of(tag) || tag;
+  } catch (error) {
+    return tag;
+  }
+}
+
+/** A date from the book: a year alone stays a year; a full date shows as one. */
+function bookDate(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (/^\d{4}$/.test(text)) return text;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return cleanTitle(text);
+  if (/^\d{4}-01-01(T00:00(:00)?Z?)?$/.test(text)) return String(date.getUTCFullYear());
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function dateTime(millis) {
+  if (!millis) return '';
+  return new Date(millis).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function fileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Plain text from a description that may be HTML; nothing in it runs or loads. */
+function plainText(html) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  doc.querySelectorAll('p, div, li').forEach((block) => block.append('\n\n'));
+  return (doc.body?.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+}
+
+/**
+ * The open book's details, built in full before the panel switches to them, so it draws once.
+ * Rows without a value are left out.
+ */
+async function showInfo() {
+  const record = currentRecord;
+  const opened = book;
+  if (!record || !opened) return;
+  const metadata = opened.packaging?.metadata || {};
+  const extra = await readPackageInfo(record.blob);
+  let sha256 = '';
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await record.blob.arrayBuffer());
+    sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').match(/.{16}/g).join(' ');
+  } catch (error) {
+    log.debug('Could not hash the book:', error);
+  }
+  // The book may have changed while the file was read.
+  if (record !== currentRecord) return;
+
+  const authors = record.author || cleanTitle(metadata.creator);
+  const languages = (extra.languages?.length ? extra.languages : [metadata.language].filter(Boolean)).map(languageName);
+  const location = rendition?.currentLocation?.();
+  const section = location?.start?.cfi ? opened.section(location.start.cfi) : null;
+  const entry = section ? tocEntryFor(section.href) : null;
+  const chapters = tocEntries.filter((item) => item.depth === 0 && item.number).length;
+  const progress = progressPercentEl.textContent.trim();
+  const fixed = metadata.layout === 'pre-paginated';
+
+  const groups = [
+    ['Book', [
+      ['Author', authors],
+      ...Object.entries(extra.roles || {}),
+      ['Contributor', extra.contributors],
+      ['Publisher', cleanTitle(metadata.publisher)],
+      ['Published', bookDate(metadata.pubdate)],
+      ['Language', [...new Set(languages)].join(', ')],
+      ['Series', extra.series],
+      ['Subjects', extra.subjects],
+      ['Identifier', cleanTitle(metadata.identifier)],
+      ['Rights', extra.rights || cleanTitle(metadata.rights)],
+      ['Updated', bookDate(extra.modified || metadata.modified_date)],
+    ]],
+    ['Reading', [
+      ['Progress', /\d/.test(progress) ? progress : ''],
+      ['Chapter', entry ? (entry.number && chapters ? `${entry.title} (${entry.number} of ${chapters})` : entry.title) : ''],
+      ['Bookmarks', bookmarksOf().length ? String(bookmarksOf().length) : ''],
+      ['Added', dateTime(record.createdAt)],
+      ['Last opened', dateTime(record.lastOpened)],
+    ]],
+    ['File', [
+      ['File name', cleanTitle(record.name)],
+      ['Size', fileSize(record.blob?.size)],
+      ['Format', `EPUB${extra.version ? ` ${extra.version}` : ''}, ${fixed ? 'fixed layout' : 'reflowable'}`],
+      ['Direction', metadata.direction === 'rtl' ? 'Right to left' : metadata.direction === 'ltr' ? 'Left to right' : ''],
+      ['SHA-256', sha256],
+    ]],
+  ];
+
+  const header = document.createElement('div');
+  header.className = 'infoHeader';
+  if (record.coverDataUrl?.startsWith('data:')) {
+    const cover = document.createElement('img');
+    cover.className = 'infoCover';
+    cover.src = record.coverDataUrl;
+    cover.alt = '';
+    header.append(cover);
+  }
+  const names = document.createElement('div');
+  const title = document.createElement('h2');
+  title.className = 'infoTitle';
+  title.dir = 'auto';
+  title.textContent = record.title || record.name;
+  names.append(title);
+  if (authors) {
+    const byline = document.createElement('p');
+    byline.className = 'infoByline';
+    byline.dir = 'auto';
+    byline.textContent = authors;
+    names.append(byline);
+  }
+  header.append(names);
+
+  const parts = [header];
+  const description = plainText(metadata.description);
+  if (description) {
+    const text = document.createElement('p');
+    text.className = 'infoDescription clamped';
+    text.dir = 'auto';
+    text.textContent = description;
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'infoMore hidden';
+    more.textContent = 'More';
+    more.addEventListener('click', () => {
+      const open = text.classList.toggle('clamped');
+      more.textContent = open ? 'More' : 'Less';
+    });
+    parts.push(text, more);
+    // Only when there is more than the six lines show.
+    requestAnimationFrame(() => more.classList.toggle('hidden', text.scrollHeight <= text.clientHeight + 1));
+  }
+
+  for (const [name, rows] of groups) {
+    const shown = rows.filter(([, value]) => value && String(value).trim());
+    if (!shown.length) continue;
+    const group = document.createElement('section');
+    group.className = 'infoGroup';
+    const heading = document.createElement('h3');
+    heading.textContent = name;
+    const list = document.createElement('dl');
+    for (const [label, value] of shown) {
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const detail = document.createElement('dd');
+      detail.dir = 'auto';
+      detail.textContent = value;
+      list.append(term, detail);
+    }
+    group.append(heading, list);
+    parts.push(group);
+  }
+
+  infoContentEl.replaceChildren(...parts);
+  switchPanelSection('info');
+  document.getElementById('infoSection').scrollTop = 0;
 }
 
 /** A file in the book, when it is small enough to be what it claims; nothing otherwise. */
@@ -2167,6 +2501,12 @@ async function loadBook(id) {
   setViewerEmptyState(false);
   currentRecord = record;
   localStorage.setItem('lastOpenedBookId', id);
+  // The book's own style, or the shared one, before its pages are laid out.
+  setStyleValues(styleOf(record));
+  updateOwnStyleSwitch();
+  applyFontSize();
+  updateLayoutControls();
+  updateFontPicker();
   
   // Update last opened timestamp
   currentRecord.lastOpened = Date.now();
@@ -2219,7 +2559,7 @@ async function loadBook(id) {
   // Nor the book's list of printed pages, which it needs to report where each page is.
   book.pageList ??= { pageFromCfi: () => -1, destroy() {} };
   renderToc();
-  searchRowEl.classList.remove('hidden');
+  contentsToolsEl.classList.remove('hidden');
   // Fixed-layout pages have no words of their own to keep a bookmark by.
   bookmarkToggleEl.classList.toggle('hidden', metadata.layout === 'pre-paginated');
   updateBookmarks();
@@ -2300,12 +2640,8 @@ async function loadBook(id) {
     
     log.info('Displayed rendition');
     
-    // Restore saved font size preference
-    const savedFontSize = localStorage.getItem('squidreadFontSize');
-    if (savedFontSize) {
-      currentFontSize = parseFloat(savedFontSize);
-      applyFontSize();
-    }
+    // The font size again, now that the pages exist.
+    applyFontSize();
     
     // Final CSS injection
     await wait(150);
@@ -2358,7 +2694,7 @@ function setFontSize(value) {
   keptPlace ??= rendition?.currentLocation?.()?.start?.cfi || null;
   currentFontSize = size;
   applyFontSize();
-  localStorage.setItem('squidreadFontSize', currentFontSize);
+  storeStyle('fontSize', currentFontSize);
   restorePlace(KEEP_PLACE_TRIES);
 }
 
@@ -2427,15 +2763,97 @@ let fontFaceCss = null;
 let fontUrls = [];
 
 function loadReadingStyles() {
-  const storedLineHeight = parseFloat(localStorage.getItem('squidreadLineHeight'));
-  lineHeight = storedLineHeight >= MIN_LINE_HEIGHT && storedLineHeight <= MAX_LINE_HEIGHT ? tenths(storedLineHeight) : null;
-  const storedMargins = parseFloat(localStorage.getItem('squidreadMargins'));
-  pageMargins = storedMargins >= MIN_PAGE_MARGINS && storedMargins <= MAX_PAGE_MARGINS ? tenths(storedMargins) : 1;
-  const storedJustify = localStorage.getItem('squidreadJustify');
-  justify = JUSTIFY_MODES.includes(storedJustify) ? storedJustify : 'book';
-  fontFamily = localStorage.getItem('squidreadFontFamily');
+  setStyleValues(sharedStyle());
   fontsFolder = localStorage.getItem('squidreadFontsFolder');
   updateLayoutControls();
+}
+
+// --- All books | This book: the Aa settings, shared or the open book's own
+
+const STYLE_KEYS = {
+  fontSize: 'squidreadFontSize',
+  lineHeight: 'squidreadLineHeight',
+  pageMargins: 'squidreadMargins',
+  justify: 'squidreadJustify',
+  fontFamily: 'squidreadFontFamily',
+};
+
+/** The shared style, which every book without its own follows. */
+function sharedStyle() {
+  const stored = {};
+  for (const [key, name] of Object.entries(STYLE_KEYS)) stored[key] = localStorage.getItem(name);
+  return validStyle(stored);
+}
+
+/** Values out of range or of the wrong kind fall back to the defaults. */
+function validStyle(style) {
+  const fontSize = parseFloat(style?.fontSize);
+  const height = parseFloat(style?.lineHeight);
+  const margins = parseFloat(style?.pageMargins);
+  return {
+    fontSize: fontSize >= 0.5 && fontSize <= 2 ? tenths(fontSize) : 1,
+    lineHeight: height >= MIN_LINE_HEIGHT && height <= MAX_LINE_HEIGHT ? tenths(height) : null,
+    pageMargins: margins >= MIN_PAGE_MARGINS && margins <= MAX_PAGE_MARGINS ? tenths(margins) : 1,
+    justify: JUSTIFY_MODES.includes(style?.justify) ? style.justify : 'book',
+    fontFamily: typeof style?.fontFamily === 'string' && style.fontFamily ? style.fontFamily : null,
+  };
+}
+
+function setStyleValues(style) {
+  currentFontSize = style.fontSize;
+  lineHeight = style.lineHeight;
+  pageMargins = style.pageMargins;
+  justify = style.justify;
+  fontFamily = style.fontFamily;
+}
+
+/** Keeps a changed setting with the open book while it has its own style, otherwise shared. */
+function storeStyle(key, value) {
+  if (currentRecord?.ownStyle && currentRecord.style) {
+    currentRecord.style = { ...currentRecord.style, [key]: value ?? (key === 'justify' ? 'book' : null) };
+    db.put('books', currentRecord).catch((error) => log.warn('Could not save the book\'s style:', error));
+    return;
+  }
+  if (value === null || value === undefined) localStorage.removeItem(STYLE_KEYS[key]);
+  else localStorage.setItem(STYLE_KEYS[key], String(value));
+}
+
+/** The style a book reads in: its own while it has that on, otherwise the shared one. */
+function styleOf(record) {
+  return record?.ownStyle && record.style ? validStyle(record.style) : sharedStyle();
+}
+
+/**
+ * Turns the open book's own style on or off. The first time on, it starts as a copy of the
+ * shared style; turned off, it is kept, so turning it on again brings it back.
+ */
+async function setOwnStyle(own) {
+  const record = currentRecord;
+  if (!record || Boolean(record.ownStyle) === own) return;
+  if (own && !record.style) record.style = sharedStyle();
+  record.ownStyle = own;
+  await db.put('books', record);
+  if (record !== currentRecord) return;
+  const before = pageMargins;
+  setStyleValues(styleOf(record));
+  updateOwnStyleSwitch();
+  applyFontSize();
+  updateFontPicker();
+  restyle();
+  if (pageMargins !== before) relayoutMargins();
+}
+
+/** Hidden until there is a second book to differ from; then the pressed side is the style in use. */
+async function updateOwnStyleSwitch() {
+  const record = currentRecord;
+  const group = document.getElementById('ownStyle');
+  const many = record ? (await db.getAll('books')).length > 1 : false;
+  if (record !== currentRecord) return;
+  group.classList.toggle('hidden', !many);
+  const own = Boolean(record?.ownStyle);
+  group.querySelectorAll('[data-own-style]').forEach((button) => {
+    button.setAttribute('aria-pressed', String((button.dataset.ownStyle === 'true') === own));
+  });
 }
 
 function wireReadingStyleEvents() {
@@ -2447,6 +2865,9 @@ function wireReadingStyleEvents() {
   document.getElementById('marginsReset').addEventListener('click', () => setPageMargins(1));
   document.querySelectorAll('[data-justify]').forEach((button) => {
     button.addEventListener('click', () => setJustify(button.dataset.justify));
+  });
+  document.querySelectorAll('[data-own-style]').forEach((button) => {
+    button.addEventListener('click', () => setOwnStyle(button.dataset.ownStyle === 'true'));
   });
   document.getElementById('fontPrevious').addEventListener('click', () => cycleFont(-1));
   document.getElementById('fontNext').addEventListener('click', () => cycleFont(1));
@@ -2476,8 +2897,7 @@ function setLineHeight(value) {
   const height = value === null ? null : Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, tenths(value)));
   if (height === lineHeight) return;
   lineHeight = height;
-  if (height === null) localStorage.removeItem('squidreadLineHeight');
-  else localStorage.setItem('squidreadLineHeight', String(height));
+  storeStyle('lineHeight', height);
   restyle();
 }
 
@@ -2485,7 +2905,12 @@ function setPageMargins(value) {
   const margins = Math.max(MIN_PAGE_MARGINS, Math.min(MAX_PAGE_MARGINS, tenths(value)));
   if (margins === pageMargins) return;
   pageMargins = margins;
-  localStorage.setItem('squidreadMargins', String(margins));
+  storeStyle('pageMargins', margins);
+  relayoutMargins();
+}
+
+/** epub.js lays the page out again only when its size changes. */
+function relayoutMargins() {
   updateLayoutControls();
   if (!rendition?.manager) return;
   keepPlace();
@@ -2499,16 +2924,14 @@ function setPageMargins(value) {
 function setJustify(value) {
   if (value === justify) return;
   justify = value;
-  if (value === 'book') localStorage.removeItem('squidreadJustify');
-  else localStorage.setItem('squidreadJustify', value);
+  storeStyle('justify', value === 'book' ? null : value);
   restyle();
 }
 
 function setFontFamily(family) {
   if (family === currentFontFamily()) return;
   fontFamily = family;
-  if (family === null) localStorage.removeItem('squidreadFontFamily');
-  else localStorage.setItem('squidreadFontFamily', family);
+  storeStyle('fontFamily', family);
   restyle();
 }
 
@@ -2534,7 +2957,7 @@ function restyle() {
 
 /** The line spacing and margins show their values; tapping one goes back to the default. */
 function updateLayoutControls() {
-  document.querySelector('#lineHeightReset .value').textContent = lineHeight === null ? 'Book’s' : lineHeight.toFixed(1);
+  document.querySelector('#lineHeightReset .value').textContent = lineHeight === null ? 'Original' : lineHeight.toFixed(1);
   document.querySelector('#marginsReset .value').textContent = `${Math.round(pageMargins * 100)}%`;
   document.querySelectorAll('[data-justify]').forEach((button) => {
     button.setAttribute('aria-pressed', button.dataset.justify === justify ? 'true' : 'false');
@@ -2602,7 +3025,7 @@ function updateFontPicker() {
   const name = document.getElementById('fontName');
   if (!name) return;
   let label;
-  if (fontFamilies.length) label = currentFontFamily() ?? 'Book font';
+  if (fontFamilies.length) label = currentFontFamily() ?? 'Original font';
   else if (fontsFolder !== null) label = 'Fonts folder is empty';
   else label = 'Choose fonts folder';
   name.querySelector('.value').textContent = label;
@@ -2626,7 +3049,7 @@ function chooseFont() {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = family ?? 'Book font';
+    button.textContent = family ?? 'Original font';
     button.setAttribute('aria-pressed', family === current ? 'true' : 'false');
     button.addEventListener('click', () => {
       dialog.close();
@@ -2706,7 +3129,9 @@ async function loadFonts() {
 
 function switchPanelSection(section) {
   // Use CSS class toggling to reduce reflows
-  const navBtnId = `nav${section.charAt(0).toUpperCase() + section.slice(1)}`;
+  // Book info has no tab of its own: it opens from Contents, whose tab stays marked.
+  const tab = section === 'info' ? 'contents' : section;
+  const navBtnId = `nav${tab.charAt(0).toUpperCase() + tab.slice(1)}`;
   const panelId = `${section}Section`;
   const navBtn = document.getElementById(navBtnId);
   const panel = document.getElementById(panelId);
@@ -2722,6 +3147,9 @@ function switchPanelSection(section) {
   });
   
   if (section === 'bookmarks') renderBookmarks();
+  if (section !== 'library') showSortList(false);
+  // A book added or removed since may show or hide All books / This book.
+  if (section === 'styles') updateOwnStyleSwitch();
 
   // Scroll the active TOC item, or search result, into view if switching to contents
   if (section === 'contents') {
@@ -2750,6 +3178,11 @@ function clearViewer() {
   }
   log.info('Cleared viewer');
   currentRecord = null;
+  setStyleValues(sharedStyle());
+  updateOwnStyleSwitch();
+  applyFontSize();
+  updateLayoutControls();
+  updateFontPicker();
   viewerEl.innerHTML = '';
   progressPercentEl.textContent = '-';
   chapterInfoEl.textContent = '-';
@@ -2763,7 +3196,8 @@ function clearViewer() {
   bookmarkToggleEl.classList.add('hidden');
   setPageBookmark(-1);
   updateBookmarks();
-  searchRowEl.classList.add('hidden');
+  contentsToolsEl.classList.add('hidden');
+  if (getActivePanelSection() === 'info') switchPanelSection('contents');
   renderToc();
   refreshEmptyState();
 }
@@ -2796,7 +3230,8 @@ function openPanel(section) {
 
 function cyclePanelSection(direction) {
   const sections = ['styles', 'contents', ...(navBookmarksEl.classList.contains('hidden') ? [] : ['bookmarks']), 'library', 'settings'];
-  const current = getActivePanelSection();
+  const active = getActivePanelSection();
+  const current = active === 'info' ? 'contents' : active;
   const currentIndex = Math.max(0, sections.indexOf(current));
   const nextIndex = (currentIndex + direction + sections.length) % sections.length;
   switchPanelSection(sections[nextIndex]);
@@ -2812,7 +3247,9 @@ function handleReaderKeydown(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
     if (!panelEl.classList.contains('hidden')) {
-      closePanel();
+      if (getActivePanelSection() === 'info') switchPanelSection('contents');
+      else if (!librarySortListEl.classList.contains('hidden')) showSortList(false);
+      else closePanel();
     } else if (!bookEndEl.classList.contains('hidden')) {
       showEnd(false);
     } else if (!searchBarEl.classList.contains('hidden')) {

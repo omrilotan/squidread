@@ -2,6 +2,14 @@
 
 Releases of the Android app. Each entry's notes are what goes into Google Play's "Release notes" (500 characters at most).
 
+## 1.6.0 (versionCode 18)
+
+- A style for each book: in the Aa menu, choose All books or This book. A book's own style stays with it.
+- Book info: author, language, series, progress, file and more, from the info button in the contents tab.
+- Sort the library by last read, date added, title or author.
+- Search boxes show a search icon.
+- "Book's" settings are now called "Original".
+
 ## 1.5.0 (versionCode 17)
 
 - Table of contents shows section hierarchy; long ones fold.

@@ -16,11 +16,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
 /**
- * The books, most recently opened first, then the "Add EPUB" tile. While there are no books, a
+ * The books in the chosen [sort] order, then the "Add EPUB" tile. While there are no books, a
  * tile suggesting free books comes before it, and [emptyHint] follows across the whole row.
  * With a [query], only the books whose title or author has every word of it, or a note that none do.
  */
@@ -39,6 +40,19 @@ class LibraryAdapter(
 	private var currentId: String? = null
 	private var filtering = false
 
+	var sort = LibrarySort.READ
+		private set
+
+	/** Whether [sort] runs against its own direction. */
+	var reversed = false
+		private set
+
+	/** Orders the books; call [refresh] to show them. */
+	fun setOrder(sort: LibrarySort, reversed: Boolean) {
+		this.sort = sort
+		this.reversed = reversed
+	}
+
 	/** Words to find in the title or author, ignoring case and accents. */
 	var query = ""
 		set(value) {
@@ -51,7 +65,7 @@ class LibraryAdapter(
 	// what e-ink wants; working out the smallest change would cost more than it saves.
 	@SuppressLint("NotifyDataSetChanged")
 	fun refresh(current: String?) {
-		val all = library.all()
+		val all = ordered()
 		val words = fold(query).split(' ').filter { it.isNotEmpty() }
 		filtering = words.isNotEmpty() && all.isNotEmpty()
 		books = if (filtering) {
@@ -71,8 +85,31 @@ class LibraryAdapter(
 	 * covers in place rather than filling them in one refresh at a time.
 	 */
 	suspend fun preload(count: Int) = coroutineScope {
-		library.all().take(count).map { book -> async { covers.load(book.id, library.coverFile(book.id)) } }.awaitAll()
+		ordered().take(count).map { book -> async { covers.load(book.id, library.coverFile(book.id)) } }.awaitAll()
 		Unit
+	}
+
+	/** Every book, in the chosen order. */
+	fun ordered(): List<Book> {
+		val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+		val byName = compareBy<String, String>(collator) { it }
+		val sorted = when (sort) {
+			// The library keeps its books by when they were last opened, latest first.
+			LibrarySort.READ -> library.all()
+			LibrarySort.ADDED -> library.all().sortedByDescending { it.addedAt }
+			LibrarySort.TITLE -> library.all().sortedWith(compareBy(byName) { sortableTitle(it.title) })
+			// Books without an author go last, whichever way the rest run.
+			LibrarySort.AUTHOR -> library.all().sortedWith(
+				compareBy<Book> { it.author.isNullOrBlank() }
+					.thenBy(byName) { surname(it.author.orEmpty()) }
+					.thenBy(byName) { it.author.orEmpty() }
+					.thenBy(byName) { sortableTitle(it.title) },
+			)
+		}
+		if (!reversed) return sorted
+		if (sort != LibrarySort.AUTHOR) return sorted.asReversed()
+		val (unnamed, named) = sorted.partition { it.author.isNullOrBlank() }
+		return named.asReversed() + unnamed
 	}
 
 	override fun getItemCount() = when {
@@ -162,6 +199,17 @@ class LibraryAdapter(
 	private companion object {
 		val MARKS = Regex("\\p{Mn}+")
 		val SPACES = Regex("\\s+")
+
+		val ARTICLES = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE)
+
+		/** The title without a leading "The", "A" or "An", which titles sort without. */
+		fun sortableTitle(title: String) = title.trim().replace(ARTICLES, "")
+
+		/**
+		 * The first author's last name, the last word of the name. Books seldom say how a name
+		 * sorts, and the library keeps the names only as shown.
+		 */
+		fun surname(authors: String) = authors.substringBefore(',').trim().substringAfterLast(' ')
 
 		/** Lower case, without accents or vowel points, on one line. */
 		fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)

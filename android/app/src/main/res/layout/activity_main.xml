@@ -863,6 +863,40 @@
                 android:drawableTop="@drawable/ic_align_hyphenated"
                 android:text="@string/align_hyphenated" />
             </LinearLayout>
+
+            <!-- With a book open and another in the library: which style this book reads in, and so
+                 what the controls above change. Both sides are named, so the scope reads at a glance.
+                 Last, away from the tabs; segmented like the alignment buttons. -->
+            <LinearLayout
+              android:id="@+id/own_style"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="12dp"
+              android:baselineAligned="false"
+              android:orientation="horizontal"
+              android:paddingStart="16dp"
+              android:paddingEnd="16dp"
+              android:visibility="gone">
+
+              <TextView
+                android:id="@+id/own_style_all"
+                style="@style/Squidread.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/own_style_all"
+                android:textSize="14sp" />
+
+              <TextView
+                android:id="@+id/own_style_book"
+                style="@style/Squidread.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="-1dp"
+                android:layout_weight="1"
+                android:text="@string/own_style_book"
+                android:textSize="14sp" />
+            </LinearLayout>
           </LinearLayout>
         </ScrollView>
       </LinearLayout>
@@ -876,50 +910,83 @@
         android:orientation="vertical"
         android:visibility="gone">
 
-        <!-- Searching the book replaces the contents list with the results until it is cleared. -->
+        <!-- Searching the book replaces the contents list with the results until it is cleared.
+             Beside the search, a button opens the book's details. -->
         <LinearLayout
-          android:id="@+id/search_row"
+          android:id="@+id/contents_tools"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:layout_marginStart="16dp"
           android:layout_marginTop="16dp"
           android:layout_marginEnd="16dp"
           android:layout_marginBottom="8dp"
-          android:background="@drawable/frame_thick"
-          android:orientation="horizontal"
-          android:padding="1dp">
+          android:gravity="end"
+          android:orientation="horizontal">
 
-          <EditText
-            android:id="@+id/search_field"
+          <LinearLayout
+            android:id="@+id/search_row"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:background="@null"
-            android:hint="@string/search_hint"
-            android:importantForAutofill="no"
-            android:imeOptions="actionSearch|flagNoExtractUi"
-            android:inputType="text"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/ink"
-            android:textColorHint="@color/ink"
-            android:textCursorDrawable="@null"
-            android:textDirection="firstStrong"
-            android:textSize="16sp" />
+            android:background="@drawable/frame_thick"
+            android:orientation="horizontal"
+            android:padding="1dp">
 
-          <TextView
-            android:id="@+id/search_clear"
+            <ImageView
+              android:layout_width="36dp"
+              android:layout_height="44dp"
+              android:importantForAccessibility="no"
+              android:paddingStart="4dp"
+              android:scaleType="center"
+              android:src="@drawable/ic_search"
+              android:tint="@color/ink" />
+
+            <EditText
+              android:id="@+id/search_field"
+              android:layout_width="0dp"
+              android:layout_height="44dp"
+              android:layout_weight="1"
+              android:background="@null"
+              android:hint="@string/search_hint"
+              android:importantForAutofill="no"
+              android:imeOptions="actionSearch|flagNoExtractUi"
+              android:inputType="text"
+              android:maxLines="1"
+              android:paddingStart="4dp"
+              android:paddingEnd="12dp"
+              android:textColor="@color/ink"
+              android:textColorHint="@color/ink"
+              android:textCursorDrawable="@null"
+              android:textDirection="firstStrong"
+              android:textSize="16sp" />
+
+            <TextView
+              android:id="@+id/search_clear"
+              style="@style/Squidread.Button"
+              android:layout_width="52dp"
+              android:layout_height="44dp"
+              android:minHeight="44dp"
+              android:background="@drawable/search_button"
+              android:contentDescription="@string/search_clear"
+              android:paddingStart="0dp"
+              android:paddingEnd="0dp"
+              android:text="@string/close_symbol"
+              android:visibility="gone" />
+          </LinearLayout>
+
+          <ImageView
+            android:id="@+id/book_info"
             style="@style/Squidread.Button"
-            android:layout_width="52dp"
-            android:layout_height="44dp"
-            android:minHeight="44dp"
-            android:background="@drawable/search_button"
-            android:contentDescription="@string/search_clear"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:minHeight="46dp"
+            android:contentDescription="@string/book_info"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:text="@string/close_symbol"
-            android:visibility="gone" />
+            android:scaleType="center"
+            android:src="@drawable/ic_info"
+            android:tint="@color/button_text" />
         </LinearLayout>
 
         <TextView
@@ -984,49 +1051,93 @@
         android:orientation="vertical"
         android:visibility="gone">
 
+        <!-- Beside the search, a button opens the orders below it. -->
         <LinearLayout
-          android:id="@+id/library_search_row"
+          android:id="@+id/library_tools"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:layout_marginStart="16dp"
           android:layout_marginTop="16dp"
           android:layout_marginEnd="16dp"
-          android:background="@drawable/frame_thick"
-          android:orientation="horizontal"
-          android:padding="1dp">
+          android:orientation="horizontal">
 
-          <EditText
-            android:id="@+id/library_search_field"
+          <LinearLayout
+            android:id="@+id/library_search_row"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:background="@null"
-            android:hint="@string/library_search_hint"
-            android:importantForAutofill="no"
-            android:imeOptions="actionSearch|flagNoExtractUi"
-            android:inputType="text"
-            android:maxLines="1"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/ink"
-            android:textColorHint="@color/ink"
-            android:textCursorDrawable="@null"
-            android:textDirection="firstStrong"
-            android:textSize="16sp" />
+            android:background="@drawable/frame_thick"
+            android:orientation="horizontal"
+            android:padding="1dp">
 
-          <TextView
-            android:id="@+id/library_search_clear"
+            <ImageView
+              android:layout_width="36dp"
+              android:layout_height="44dp"
+              android:importantForAccessibility="no"
+              android:paddingStart="4dp"
+              android:scaleType="center"
+              android:src="@drawable/ic_search"
+              android:tint="@color/ink" />
+
+            <EditText
+              android:id="@+id/library_search_field"
+              android:layout_width="0dp"
+              android:layout_height="44dp"
+              android:layout_weight="1"
+              android:background="@null"
+              android:hint="@string/library_search_hint"
+              android:importantForAutofill="no"
+              android:imeOptions="actionSearch|flagNoExtractUi"
+              android:inputType="text"
+              android:maxLines="1"
+              android:paddingStart="4dp"
+              android:paddingEnd="12dp"
+              android:textColor="@color/ink"
+              android:textColorHint="@color/ink"
+              android:textCursorDrawable="@null"
+              android:textDirection="firstStrong"
+              android:textSize="16sp" />
+
+            <TextView
+              android:id="@+id/library_search_clear"
+              style="@style/Squidread.Button"
+              android:layout_width="52dp"
+              android:layout_height="44dp"
+              android:minHeight="44dp"
+              android:background="@drawable/search_button"
+              android:contentDescription="@string/search_clear"
+              android:paddingStart="0dp"
+              android:paddingEnd="0dp"
+              android:text="@string/close_symbol"
+              android:visibility="gone" />
+          </LinearLayout>
+
+          <!-- Inverted while the orders are open; its arrow shows the order's direction. -->
+          <ImageView
+            android:id="@+id/library_sort"
             style="@style/Squidread.Button"
-            android:layout_width="52dp"
-            android:layout_height="44dp"
-            android:minHeight="44dp"
-            android:background="@drawable/search_button"
-            android:contentDescription="@string/search_clear"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:minHeight="46dp"
+            android:contentDescription="@string/sort_books"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:text="@string/close_symbol"
-            android:visibility="gone" />
+            android:scaleType="center"
+            android:src="@drawable/ic_sort_down"
+            android:tint="@color/button_text" />
         </LinearLayout>
+
+        <!-- The orders, one button each; the chosen one is inverted and carries the arrow. -->
+        <LinearLayout
+          android:id="@+id/library_sort_list"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="16dp"
+          android:layout_marginTop="8dp"
+          android:layout_marginEnd="16dp"
+          android:orientation="vertical"
+          android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
           android:id="@+id/library_list"
@@ -1038,6 +1149,27 @@
           android:clipToPadding="false"
           android:scrollbars="none" />
       </LinearLayout>
+
+      <!-- The open book's details, from the button beside the contents search. Filled when shown. -->
+      <ScrollView
+        android:id="@+id/section_info"
+        android:background="@color/paper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+          android:id="@+id/info_content"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical"
+          android:paddingStart="16dp"
+          android:paddingTop="16dp"
+          android:paddingEnd="16dp"
+          android:paddingBottom="32dp" />
+      </ScrollView>
 
       <ScrollView
         android:id="@+id/section_settings"
