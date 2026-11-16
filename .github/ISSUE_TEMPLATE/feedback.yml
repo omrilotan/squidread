@@ -1,0 +1,24 @@
+name: Feedback
+description: Something wrong, missing or confusing in Squidread
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would you like?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: For example Boox Note Air 3, Pixel 8, or the web reader in Firefox
+  - type: input
+    id: version
+    attributes:
+      label: Squidread version
+      description: In the app's settings tab
+  - type: input
+    id: language
+    attributes:
+      label: Book language
+      description: If it is about a specific book

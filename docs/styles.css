@@ -209,6 +209,10 @@ footer a {
 	padding: 12px;
 }
 
+footer .feedback {
+	margin: 0;
+}
+
 /* --- Privacy policy: one readable column. ------------------------------------------- */
 
 .policy {
