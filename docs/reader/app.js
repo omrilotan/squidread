@@ -54,11 +54,11 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 // Exact versions, checked against their hashes: a changed file never runs.
 const EPUB_SCRIPTS = [
   {
-    src: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
+    src: 'vendor/jszip.min.js',
     integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG',
   },
   {
-    src: 'https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js',
+    src: 'vendor/epub.min.js',
     integrity: 'sha384-ZqmkDa/1AGF4SKdSmXgEG+3G+Gsb6yNqUSq2Mqp0jDf1GWk+UY5eNbEd7hgwiywI',
   },
 ];
@@ -554,8 +554,7 @@ function wireEvents() {
   });
 
   chapterInfoEl?.addEventListener('click', () => {
-    panelEl.classList.remove('hidden');
-    switchPanelSection('contents');
+    openPanel('contents');
   });
 
   window.addEventListener('resize', () => {
@@ -650,7 +649,10 @@ function wireZoneGridEvents() {
     return `${Math.floor(zone / 3)},${zone % 3}`;
   };
   const updateCell = (cell) => {
+    cell.dataset.position ??= cell.getAttribute('aria-label');
     cell.textContent = ZONE_LABELS[zoneActionMap[keyFor(cell)]] || ZONE_LABELS.menu;
+    // The name starts with the position and ends with the words on the button.
+    cell.setAttribute('aria-label', `${cell.dataset.position}, ${cell.textContent}`);
   };
 
   zoneCells.forEach((cell) => {
@@ -735,7 +737,7 @@ const SNIPPET_AFTER = 80;
 
 function wireSearchEvents() {
   searchFieldEl.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     searchBook(searchFieldEl.value);
   });
@@ -755,7 +757,7 @@ function wireSearchEvents() {
     setLibraryQuery(librarySearchFieldEl.value);
   });
   librarySearchFieldEl.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') librarySearchFieldEl.blur();
+    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) librarySearchFieldEl.blur();
   });
   librarySearchClearEl.addEventListener('click', () => setLibraryQuery(''));
 
@@ -1673,6 +1675,7 @@ async function renderLibrary() {
     deleteBtn.dataset.action = 'delete';
     deleteBtn.dataset.id = record.id;
     deleteBtn.title = 'Delete book';
+    deleteBtn.setAttribute('aria-label', `Delete ${record.title || record.name}`);
     li.appendChild(deleteBtn);
 
     libraryEl.appendChild(li);
@@ -2663,8 +2666,24 @@ async function loadBook(id) {
   });
 }
 
+// Every way of opening or closing the menu goes through here, so the page behind it is
+// always unreachable while it is open and focus always goes back where it came from.
+let panelReturnFocus = null;
+function setPanelOpen(open) {
+  if (open === !panelEl.classList.contains('hidden')) return;
+  panelEl.classList.toggle('hidden', !open);
+  readerEl.inert = open;
+  if (open) {
+    panelReturnFocus = document.activeElement;
+    panelEl.focus();
+  } else {
+    if (panelReturnFocus?.isConnected) panelReturnFocus.focus();
+    panelReturnFocus = null;
+  }
+}
+
 function togglePanel() {
-  panelEl.classList.toggle('hidden');
+  setPanelOpen(panelEl.classList.contains('hidden'));
   
   // If opening panel and no book is loaded, switch to Library tab
   if (!panelEl.classList.contains('hidden') && !currentRecord) {
@@ -2673,7 +2692,7 @@ function togglePanel() {
 }
 
 function closePanel() {
-  panelEl.classList.add('hidden');
+  setPanelOpen(false);
 }
 
 
@@ -3141,6 +3160,7 @@ function switchPanelSection(section) {
   // Remove active from all, toggle on current (batch updates)
   document.querySelectorAll('.navBtn').forEach(btn => {
     btn.classList.toggle('active', btn === navBtn);
+    btn.setAttribute('aria-pressed', String(btn === navBtn));
   });
   document.querySelectorAll('.panelSection').forEach(sec => {
     sec.classList.toggle('active', sec === panel);
@@ -3260,6 +3280,19 @@ function handleReaderKeydown(event) {
     return;
   }
 
+  // Tab moves through the menu's own controls and wraps at the ends, so it never leaves the menu.
+  if (event.key === 'Tab' && !panelEl.classList.contains('hidden')) {
+    const controls = [...panelEl.querySelectorAll('a[href], button, input')].filter((control) => !control.disabled && control.offsetParent);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    const edge = event.shiftKey ? first : last;
+    if (!controls.length || event.target === edge || !panelEl.contains(event.target) || event.target === panelEl) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+    return;
+  }
+
   if (isEditableTarget(event.target)) return;
 
   if (event.key === 'm' || event.key === 'M') {
@@ -3274,9 +3307,10 @@ function handleReaderKeydown(event) {
     return;
   }
 
-  if (event.key === 'Tab' && !panelEl.classList.contains('hidden')) {
+  // The arrows switch sections here; the text fields, which use them, were left above.
+  if (!panelEl.classList.contains('hidden') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     event.preventDefault();
-    cyclePanelSection(event.shiftKey ? -1 : 1);
+    cyclePanelSection(event.key === 'ArrowRight' ? 1 : -1);
     return;
   }
 

@@ -13,7 +13,8 @@
   --paper: #fff;
   --line: 1px;
   --gap: 16px;
-  --footer-height: 40px;
+  /* The footer grows by the bottom inset (a home bar, say), so everything placed above it follows. */
+  --footer-height: calc(40px + env(safe-area-inset-bottom));
   --viewport-height: 100vh;
   color-scheme: light;
 }
@@ -169,7 +170,14 @@ button:disabled:active {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--paper);
   z-index: 100;
+}
+
+/* Focus lands on the menu itself when it opens; the controls inside show their own. */
+.panel:focus-visible {
+  outline: none;
 }
 
 .panel.hidden {
@@ -1097,7 +1105,7 @@ button:disabled:active {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 var(--gap);
+  padding: 0 calc(var(--gap) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--gap) + env(safe-area-inset-left));
   border-top: 1px solid var(--ink);
   background: var(--paper);
   font-size: 14px;

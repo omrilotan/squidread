@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <!--
-    Only the reader's own scripts and the two pinned libraries run; books' pages (which share
+    Only the reader's own scripts and the two libraries it ships in vendor/ run; books' pages (which share
     this origin) inherit it. Books' styles, pictures and fonts arrive as blob: and data: URLs.
     The hash is of the theme script below; change it with that script.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-EbYgQ7Fa6JieAGJg5OBBf8rVJijJ+2lVkWJbdKDBOxA='; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data: https://cdn.jsdelivr.net; frame-src 'self' blob: about:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EbYgQ7Fa6JieAGJg5OBBf8rVJijJ+2lVkWJbdKDBOxA='; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; frame-src 'self' blob: about:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <meta name="description" content="A fast, distraction-free EPUB reader for e-ink" />
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
@@ -65,10 +65,10 @@
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Install App Modal -->
-  <dialog id="installModal" class="dialog">
+  <dialog id="installModal" class="dialog" aria-labelledby="installModalTitle">
     <div class="dialogContent">
       <button id="installModalClose" class="dialogClose" aria-label="Close">✕</button>
-      <h2>Install Squidread</h2>
+      <h2 id="installModalTitle">Install Squidread</h2>
       <p>Get quick access to your EPUB reader on your home screen.</p>
       <div class="dialogButtons">
         <button id="installBtn">Install App</button>
@@ -77,9 +77,9 @@
     </div>
   </dialog>
 
-  <dialog id="deleteDialog" class="dialog">
+  <dialog id="deleteDialog" class="dialog" aria-labelledby="deleteDialogHeading">
     <div class="dialogContent">
-      <h2>Delete book?</h2>
+      <h2 id="deleteDialogHeading">Delete book?</h2>
       <p id="deleteDialogTitle" dir="auto"></p>
       <div class="dialogButtons">
         <button id="deleteConfirm">Delete</button>
@@ -89,7 +89,7 @@
   </dialog>
 
   <!-- A footnote, over the page; reading goes on where it was once it is closed. -->
-  <dialog id="noteDialog" class="dialog">
+  <dialog id="noteDialog" class="dialog" aria-label="Footnote">
     <div class="dialogContent">
       <p id="noteText" class="noteText" dir="auto"></p>
       <div class="dialogButtons">
@@ -99,10 +99,10 @@
   </dialog>
 
   <!-- The fonts from the folder, to pick one by name, and a way to read another folder. -->
-  <dialog id="fontDialog" class="dialog">
+  <dialog id="fontDialog" class="dialog" aria-labelledby="fontDialogTitle">
     <div class="dialogContent">
       <button id="fontDialogClose" class="dialogClose" aria-label="Close">✕</button>
-      <h2>Font</h2>
+      <h2 id="fontDialogTitle">Font</h2>
       <ul id="fontList" class="fontList"></ul>
       <div class="dialogButtons">
         <button id="fontsChange">Change folder</button>
@@ -115,7 +115,7 @@
   <input type="file" id="filePicker" accept="application/epub+zip,.epub" class="hidden" />
 
   <main class="layout">
-    <aside class="panel hidden" id="panel">
+    <aside class="panel hidden" id="panel" role="dialog" aria-modal="true" aria-label="Menu" tabindex="-1">
       <div class="panelHeader">
         <img src="../icon.png" alt="" class="panelIcon" width="40" height="40" />
         <h2 id="menuTitle">Squidread</h2>
@@ -124,11 +124,11 @@
       </div>
 
       <nav class="panelNav">
-        <button id="navStyles" class="navBtn active" title="Reading styles" aria-label="Reading styles"><svg class="icon" aria-hidden="true"><use href="#icon-styles"/></svg></button>
-        <button id="navContents" class="navBtn" title="Contents" aria-label="Contents"><svg class="icon" aria-hidden="true"><use href="#icon-contents"/></svg></button>
-        <button id="navBookmarks" class="navBtn hidden" title="Bookmarks" aria-label="Bookmarks"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg></button>
-        <button id="navLibrary" class="navBtn" title="Library" aria-label="Library"><svg class="icon" aria-hidden="true"><use href="#icon-library"/></svg></button>
-        <button id="navSettings" class="navBtn" title="Settings" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg></button>
+        <button id="navStyles" class="navBtn active" aria-pressed="true" title="Reading styles" aria-label="Reading styles"><svg class="icon" aria-hidden="true"><use href="#icon-styles"/></svg></button>
+        <button id="navContents" class="navBtn" aria-pressed="false" title="Contents" aria-label="Contents"><svg class="icon" aria-hidden="true"><use href="#icon-contents"/></svg></button>
+        <button id="navBookmarks" class="navBtn hidden" aria-pressed="false" title="Bookmarks" aria-label="Bookmarks"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"/></svg></button>
+        <button id="navLibrary" class="navBtn" aria-pressed="false" title="Library" aria-label="Library"><svg class="icon" aria-hidden="true"><use href="#icon-library"/></svg></button>
+        <button id="navSettings" class="navBtn" aria-pressed="false" title="Settings" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg></button>
       </nav>
 
       <div class="panelContent">
@@ -223,7 +223,7 @@
               <button id="fontName" type="button" class="fontName"><svg class="icon" aria-hidden="true"><use href="#icon-font"/></svg><span class="value"></span></button>
               <button id="fontNext" type="button" title="Next font" aria-label="Next font">›</button>
             </div>
-            <div class="segmented justify" role="radiogroup" aria-label="Text alignment">
+            <div class="segmented justify" role="group" aria-label="Text alignment">
               <button type="button" data-justify="book" aria-pressed="false" title="Original text alignment"><svg class="icon" aria-hidden="true"><use href="#icon-align-book"/></svg>Original</button>
               <button type="button" data-justify="off" aria-pressed="false" title="Ragged edge, aligned to the start"><svg class="icon" aria-hidden="true"><use href="#icon-align-ragged"/></svg>Ragged</button>
               <button type="button" data-justify="on" aria-pressed="false" title="Justified, without hyphens"><svg class="icon" aria-hidden="true"><use href="#icon-align-justified"/></svg>Justified</button>
@@ -242,7 +242,7 @@
         <section id="settingsSection" class="panelSection">
           <div class="settingsContent">
             <h3>Theme</h3>
-            <div class="segmented" role="radiogroup" aria-label="Theme">
+            <div class="segmented" role="group" aria-label="Theme">
               <button type="button" data-theme-mode="system" aria-pressed="false">System</button>
               <button type="button" data-theme-mode="light" aria-pressed="false">Light</button>
               <button type="button" data-theme-mode="dark" aria-pressed="false">Dark</button>
@@ -263,14 +263,14 @@
             <p class="hint">Tap to change. Mirrored for right-to-left books.</p>
 
             <h3>Reader aspect ratio</h3>
-            <div class="segmented" id="viewerAspectPreset" role="radiogroup" aria-label="Reader aspect ratio">
+            <div class="segmented" id="viewerAspectPreset" role="group" aria-label="Reader aspect ratio">
               <button type="button" data-aspect-preset="fullscreen" aria-pressed="false">Full-screen</button>
               <button type="button" data-aspect-preset="16:9" aria-pressed="false">16:9</button>
               <button type="button" data-aspect-preset="4:3" aria-pressed="false">4:3</button>
               <button type="button" data-aspect-preset="1:1" aria-pressed="false">1:1</button>
             </div>
             <h3>Direction</h3>
-            <div class="segmented" id="viewerAspectDirection" role="radiogroup" aria-label="Reader direction">
+            <div class="segmented" id="viewerAspectDirection" role="group" aria-label="Reader direction">
               <button type="button" data-aspect-direction="device" aria-pressed="false">Device</button>
               <button type="button" data-aspect-direction="portrait" aria-pressed="false">Portrait</button>
               <button type="button" data-aspect-direction="landscape" aria-pressed="false">Landscape</button>
