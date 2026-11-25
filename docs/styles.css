@@ -93,11 +93,6 @@ h1 {
 	color: var(--ink);
 }
 
-/* Not yet available: shown, but not a link. */
-.button[aria-disabled='true'] {
-	pointer-events: none;
-}
-
 .note {
 	max-width: 30em;
 	margin: 16px auto 0;

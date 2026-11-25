@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-	<a href="https://play.google.com/store/apps/details?id=com.omrilotan.squidread"><strong>Get it on Google Play</strong></a><br />
+	<a href="https://play.google.com/store/apps/details?id=com.omrilotan.squidread"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" width="200" /></a><br />
 	<a href="https://omrilotan.com/squidread/">Website</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://omrilotan.com/squidread/reader/">Web reader</a>
 </p>
 
