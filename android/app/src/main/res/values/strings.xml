@@ -84,6 +84,8 @@
   <string name="theme_light">Light</string>
   <string name="theme_dark">Dark</string>
   <string name="version_label">Version %1$s</string>
+  <string name="battery_level">Battery %1$d%%</string>
+  <string name="battery_plugged">Battery %1$d%%, plugged in</string>
   <string name="website">Website</string>
   <string name="privacy">Privacy policy</string>
   <string name="licenses">Open-source licenses</string>

@@ -2,6 +2,12 @@
 
 Releases of the Android app. Each entry's notes are what goes into Google Play's "Release notes" (500 characters at most).
 
+## 1.7.0 (versionCode 19)
+
+- Battery icon showing percentage, a bolt icon represents charging.
+- Long chapter titles are cut short in the footer, so the page number always shows.
+- The footer shows the chapter number only, without the section.
+
 ## 1.6.0 (versionCode 18)
 
 - A style for each book: in the Aa menu, choose All books or This book. A book's own style stays with it.

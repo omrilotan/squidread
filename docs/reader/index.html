@@ -53,6 +53,13 @@
     <symbol id="icon-arrow-down" viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></symbol>
     <symbol id="icon-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
     <symbol id="icon-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <!-- Footer battery: 4 bars, a quarter each, or a bolt while plugged in. -->
+    <symbol id="icon-battery-0" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18z"/></symbol>
+    <symbol id="icon-battery-1" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18zM2.5 2.5h2.5v7H2.5z"/></symbol>
+    <symbol id="icon-battery-2" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18zM2.5 2.5h2.5v7H2.5zM6 2.5h2.5v7H6z"/></symbol>
+    <symbol id="icon-battery-3" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18zM2.5 2.5h2.5v7H2.5zM6 2.5h2.5v7H6zM9.5 2.5h2.5v7H9.5z"/></symbol>
+    <symbol id="icon-battery-4" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18zM2.5 2.5h2.5v7H2.5zM6 2.5h2.5v7H6zM9.5 2.5h2.5v7H9.5zM13 2.5h2.5v7H13z"/></symbol>
+    <symbol id="icon-battery-charging" viewBox="0 0 20 12"><path d="M2.75 .75h12.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H2.75a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2z"/><path class="filled" d="M18 4h1.6v4H18zM10.2 1.6L5.6 6.6h2.9l-.9 3.8 4.8-5.1H9.5z"/></symbol>
   </svg>
 
   <!-- Inline progress indicator for reading/downloading/saving -->
@@ -347,6 +354,8 @@
       <footer class="readerFooter">
         <div class="footerLeft">
           <span id="clock" class="clock">--:--</span>
+          <!-- Only where the browser reports the battery. -->
+          <span id="battery" class="battery hidden"><svg class="batteryIcon" aria-hidden="true"><use href="#icon-battery-4"/></svg><span id="batteryLevel"></span></span>
         </div>
         <div class="footerCenter">
           <span id="chapterInfo" class="chapterInfo">-</span>

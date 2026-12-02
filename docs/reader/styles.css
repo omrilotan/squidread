@@ -1133,9 +1133,31 @@ button:disabled:active {
 }
 
 .clock,
+.battery,
 .progressPercent,
 .chapterNumber {
   font-variant-numeric: tabular-nums;
+}
+
+.battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 6px;
+}
+
+.batteryIcon {
+  flex: none;
+  width: 20px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.batteryIcon .filled {
+  fill: currentColor;
+  stroke: none;
 }
 
 .chapterInfo {

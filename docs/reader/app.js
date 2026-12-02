@@ -14,6 +14,9 @@ const progressEl = document.getElementById('progress');
 const progressFillEl = document.getElementById('progressFill');
 const progressLabelEl = document.getElementById('progressLabel');
 const clockEl = document.getElementById('clock');
+const batteryEl = document.getElementById('battery');
+const batteryLevelEl = document.getElementById('batteryLevel');
+const batteryIconEl = batteryEl?.querySelector('use');
 const chapterInfoEl = document.getElementById('chapterInfo');
 const chapterNumberEl = document.getElementById('chapterNumber');
 const progressPercentEl = document.getElementById('progressPercent');
@@ -397,6 +400,7 @@ function wireReaderAspectControls() {
   // Start clock
   updateClock();
   setInterval(updateClock, 1000);
+  watchBattery();
   
   // Handle files opened via PWA file handler
   if ('launchQueue' in window) {
@@ -3519,6 +3523,35 @@ function updateClock() {
   if (clockEl) clockEl.textContent = `${hours}:${minutes}`;
 }
 
+/**
+ * Shows the battery after the clock, where the browser reports it (Chromium only). The icon has
+ * 4 bars, a quarter each, rounded to the nearest; plugged in, a bolt instead.
+ */
+async function watchBattery() {
+  if (!batteryEl || typeof navigator.getBattery !== 'function') return;
+  let battery;
+  try {
+    battery = await navigator.getBattery();
+  } catch (error) {
+    log.warn('Battery status unavailable:', error);
+    return;
+  }
+  const update = () => {
+    const percent = Math.round(battery.level * 100);
+    const icon = battery.charging ? 'charging' : String(Math.min(4, Math.floor((percent + 12) / 25)));
+    const href = `#icon-battery-${icon}`;
+    // Only what changed, to keep redraws down on e-ink.
+    if (batteryIconEl.getAttribute('href') !== href) batteryIconEl.setAttribute('href', href);
+    const text = `${percent}%`;
+    if (batteryLevelEl.textContent !== text) batteryLevelEl.textContent = text;
+    batteryEl.title = battery.charging ? `Battery ${text}, plugged in` : `Battery ${text}`;
+    batteryEl.classList.remove('hidden');
+  };
+  update();
+  battery.addEventListener('levelchange', update);
+  battery.addEventListener('chargingchange', update);
+}
+
 function updateChapterInfo(location) {
   if (!chapterInfoEl || !location) return;
   
@@ -3545,10 +3578,12 @@ function updateChapterInfo(location) {
     
     chapterInfoEl.textContent = parts.filter(Boolean).join(' • ') || '•';
     
-    // Chapter number of the top-level count in footer right (no prefix)
+    // Top-level chapter of the top-level count in footer right (no prefix). Only the chapter:
+    // "2.1/15" reads as a decimal, and the section's title is already in the footer.
     const totalChapters = tocEntries.filter((item) => item.depth === 0 && item.number).length;
     if (chapterNumberEl) {
-      chapterNumberEl.textContent = entry?.number && totalChapters > 0 ? `${entry.number}/${totalChapters}` : '-';
+      const chapter = entry?.number ? String(entry.number).split('.')[0] : '';
+      chapterNumberEl.textContent = chapter && totalChapters > 0 ? `${chapter}/${totalChapters}` : '-';
     }
   } catch (error) {
     log.debug('Failed to update chapter info:', error);

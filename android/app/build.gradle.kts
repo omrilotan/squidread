@@ -11,8 +11,8 @@ android {
 		minSdk = 24
 		targetSdk = 36
 		// Only ever increases; devices already have test builds up to 5 installed.
-		versionCode = 18
-		versionName = "1.6.0"
+		versionCode = 19
+		versionName = "1.7.0"
 	}
 
 	// Readium's page script and styles load into every chapter; stored uncompressed, they are

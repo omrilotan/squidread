@@ -9,11 +9,13 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Paint
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextDirectionHeuristics
 import android.text.format.DateFormat
 import android.util.Log
 import android.view.Gravity
@@ -159,7 +161,12 @@ class MainActivity : AppCompatActivity() {
 	private lateinit var loadingCover: ImageView
 	private lateinit var loadingTitle: TextView
 	private lateinit var clockView: TextView
-	private lateinit var chapterInfoView: TextView
+	private lateinit var batteryView: TextView
+	private lateinit var batteryBolt: View
+	private lateinit var chapterInfoView: View
+	private lateinit var chapterInfoRow: View
+	private lateinit var chapterTitleView: TextView
+	private lateinit var chapterPageView: TextView
 	private lateinit var progressView: TextView
 	private lateinit var menu: View
 	private lateinit var systemBars: WindowInsetsControllerCompat
@@ -310,6 +317,16 @@ class MainActivity : AppCompatActivity() {
 		override fun onReceive(context: Context, intent: Intent) = updateClock()
 	}
 
+	/** The last battery report, kept for when the footer can be drawn. */
+	private var batteryStatus: Intent? = null
+
+	private val batteryReceiver = object : BroadcastReceiver() {
+		override fun onReceive(context: Context, intent: Intent) {
+			batteryStatus = intent
+			updateBattery()
+		}
+	}
+
 	/** Locks down each page's web view as Readium creates it; see [GuardedWebViewClient]. */
 	private val webViewGuard = object : FragmentManager.FragmentLifecycleCallbacks() {
 		override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
@@ -414,11 +431,17 @@ class MainActivity : AppCompatActivity() {
 			addAction(Intent.ACTION_TIMEZONE_CHANGED)
 		}
 		ContextCompat.registerReceiver(this, clockReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+		// A sticky broadcast: registering hands back the current state at once.
+		batteryStatus = ContextCompat.registerReceiver(
+			this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+		)
+		updateBattery()
 	}
 
 	override fun onStop() {
 		library.flush()
 		unregisterReceiver(clockReceiver)
+		unregisterReceiver(batteryReceiver)
 		super.onStop()
 	}
 
@@ -600,7 +623,12 @@ class MainActivity : AppCompatActivity() {
 		loadingCover = findViewById(R.id.loading_cover)
 		loadingTitle = findViewById(R.id.loading_title)
 		clockView = findViewById(R.id.clock)
+		batteryView = findViewById(R.id.battery)
+		batteryBolt = findViewById(R.id.battery_bolt)
 		chapterInfoView = findViewById(R.id.chapter_info)
+		chapterInfoRow = findViewById(R.id.chapter_info_row)
+		chapterTitleView = findViewById(R.id.chapter_title)
+		chapterPageView = findViewById(R.id.chapter_page)
 		progressView = findViewById(R.id.progress)
 		menu = findViewById(R.id.menu)
 		menuTitle = findViewById(R.id.menu_title)
@@ -1051,7 +1079,8 @@ class MainActivity : AppCompatActivity() {
 		loadingCover.isVisible = cached != null || coverFile.exists()
 		loadingView.isVisible = true
 		// The footer belongs to the book being replaced; blank it until the new one reports.
-		chapterInfoView.setTextIfChanged("")
+		chapterTitleView.setTextIfChanged("")
+		chapterPageView.setTextIfChanged("")
 		progressView.setTextIfChanged("")
 		if (cached == null && loadingCover.isVisible) {
 			// Wait a moment for the cover, so the screen appears once, with it.
@@ -1083,6 +1112,7 @@ class MainActivity : AppCompatActivity() {
 			footerStale = false
 			updateFooter()
 			updateClock()
+			updateBattery()
 		}
 	}
 
@@ -1615,10 +1645,29 @@ class MainActivity : AppCompatActivity() {
 			return
 		}
 
-		val info = listOfNotNull(entry?.title, pageInChapter).joinToString(" • ")
-		chapterInfoView.setTextIfChanged(if (locator == null) "" else info.ifEmpty { "•" })
+		// Title and page are separate views so a long title is cut short and the page never is.
+		val title = if (locator == null) "" else entry?.title.orEmpty()
+		val page = if (locator == null) "" else pageInChapter.orEmpty()
+		val rtlTitle = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(title, 0, title.length)
+		val direction = if (rtlTitle) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+		if (chapterInfoRow.layoutDirection != direction) chapterInfoRow.layoutDirection = direction
+		chapterTitleView.setTextIfChanged(if (locator != null && title.isEmpty() && page.isEmpty()) "•" else title)
+		chapterPageView.setTextIfChanged(
+			when {
+				page.isEmpty() -> ""
+				title.isEmpty() -> page
+				rtlTitle -> "$page • "
+				else -> " • $page"
+			},
+		)
+		// The top-level chapter only: "2.1/15" reads as a decimal, and the section's title is
+		// already in the middle of the footer.
 		val chapterNumber =
-			if (entry != null && tocAdapter.topLevelCount > 0) "${entry.number}/${tocAdapter.topLevelCount}" else "-"
+			if (entry != null && tocAdapter.topLevelCount > 0) {
+				"${entry.number.substringBefore('.')}/${tocAdapter.topLevelCount}"
+			} else {
+				"-"
+			}
 		val percent = locator?.locations?.totalProgression?.let { "${(it * 100).roundToInt()}%" } ?: "-"
 		progressView.setTextIfChanged(if (locator == null) "" else "$chapterNumber • $percent")
 	}
@@ -1629,6 +1678,33 @@ class MainActivity : AppCompatActivity() {
 			return
 		}
 		clockView.setTextIfChanged(DateFormat.getTimeFormat(this).format(Date()))
+	}
+
+	/**
+	 * Draws the battery from [batteryStatus]. Android reports it often (voltage, temperature),
+	 * so only a change in the percentage or the icon reaches the screen.
+	 */
+	private fun updateBattery() {
+		if (menu.isVisible) {
+			footerStale = true
+			return
+		}
+		val status = batteryStatus
+		val level = status?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+		val scale = status?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+		val present = status?.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true) ?: false
+		if (!present || level < 0 || scale <= 0) {
+			if (batteryView.isVisible) batteryView.isVisible = false
+			if (batteryBolt.isVisible) batteryBolt.isVisible = false
+			return
+		}
+		val percent = (level * 100f / scale).roundToInt().coerceIn(0, 100)
+		val plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+		if (batteryBolt.isVisible != plugged) batteryBolt.isVisible = plugged
+		batteryView.setTextIfChanged("$percent")
+		batteryView.contentDescription =
+			getString(if (plugged) R.string.battery_plugged else R.string.battery_level, percent)
+		if (!batteryView.isVisible) batteryView.isVisible = true
 	}
 
 	/** Avoids redrawing unchanged text, which costs a refresh on e-ink. */
@@ -1682,6 +1758,7 @@ class MainActivity : AppCompatActivity() {
 			footerStale = false
 			updateFooter()
 			updateClock()
+			updateBattery()
 		}
 	}
 

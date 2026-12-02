@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Footer battery outline, tinted by its view, with the percentage written inside it. The tip is
+     wide enough to read as a battery on a small e-ink screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="31dp" android:height="16dp" android:viewportWidth="31" android:viewportHeight="16">
+  <path android:strokeColor="#000000" android:strokeWidth="1.25" android:pathData="M3.6,0.6h21a3,3 0,0 1,3 3v8.8a3,3 0,0 1,-3 3h-21a3,3 0,0 1,-3 -3v-8.8a3,3 0,0 1,3 -3z" />
+  <path android:fillColor="#000000" android:pathData="M27.6,4.5h1.9a1.5,1.5 0,0 1,1.5 1.5v4a1.5,1.5 0,0 1,-1.5 1.5h-1.9z" />
+</vector>

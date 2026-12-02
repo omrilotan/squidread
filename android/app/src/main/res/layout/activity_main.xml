@@ -412,22 +412,78 @@
         android:textColor="@color/ink"
         android:textSize="14sp" />
 
+      <!-- Battery after the clock: the percentage inside a battery outline, and a bolt after it
+           while plugged in. Gone on devices that report no battery. -->
       <TextView
+        android:id="@+id/battery"
+        android:layout_width="31dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/battery_outline"
+        android:backgroundTint="@color/ink"
+        android:fontFeatureSettings="tnum"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingEnd="3.4dp"
+        android:textColor="@color/ink"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+      <ImageView
+        android:id="@+id/battery_bolt"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="3dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_bolt"
+        android:visibility="gone"
+        android:tint="@color/ink" />
+
+      <!-- Chapter title and page in chapter, centred together. A long title is cut short; the
+           page always shows in full. The pair follows the title's direction (set in code). -->
+      <FrameLayout
         android:id="@+id/chapter_info"
         android:layout_width="0dp"
         android:layout_height="match_parent"
+        android:layout_weight="1"
         android:clickable="true"
         android:focusable="true"
-        android:gravity="center"
-        android:layout_weight="1"
-        android:ellipsize="end"
         android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:singleLine="true"
-        android:textColor="@color/ink"
-        android:textDirection="firstStrong"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:paddingEnd="12dp">
+
+        <LinearLayout
+          android:id="@+id/chapter_info_row"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_gravity="center"
+          android:orientation="horizontal">
+
+          <!-- Weight with wrap_content: only shrinks, when the row would not fit. -->
+          <TextView
+            android:id="@+id/chapter_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/ink"
+            android:textDirection="firstStrong"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+          <TextView
+            android:id="@+id/chapter_page"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:singleLine="true"
+            android:textDirection="ltr"
+            android:textColor="@color/ink"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+      </FrameLayout>
 
       <TextView
         android:id="@+id/progress"
