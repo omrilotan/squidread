@@ -170,9 +170,16 @@ button:disabled:active {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  /* The safe areas are a paper border rather than padding, so they stay paper when the background goes see-through. */
+  border: solid var(--paper);
+  border-width: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--paper);
   z-index: 100;
+}
+
+/* Aa: the styles preview is a window onto the book underneath, so the menu itself must not paint over it. */
+.panel:has(#stylesSection.active) {
+  background: transparent;
 }
 
 /* Focus lands on the menu itself when it opens; the controls inside show their own. */
